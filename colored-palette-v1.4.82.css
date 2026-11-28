@@ -1,0 +1,43 @@
+/* v1.4.82 — distinct semantic hues for palette; no tool handlers modified.
+   Pale backgrounds preserve contrast even on the compact icon-only rail. */
+#surveyToolDock #tools button{
+ --tool-accent:#60798d;--tool-bg:#f1f5f8;
+ background:var(--tool-bg)!important;
+ color:var(--tool-accent)!important;
+ border:1.5px solid color-mix(in srgb,var(--tool-accent) 65%,white)!important;
+ border-radius:7px!important;
+ box-shadow:inset 0 0 0 1px #ffffffaa!important;
+ position:relative!important;
+}
+#surveyToolDock #tools button :is(svg,.ui-icon){
+ color:var(--tool-accent)!important;
+ stroke:currentColor!important;
+}
+#surveyToolDock #tools button[data-tool="select"]{--tool-accent:#246d9c;--tool-bg:#e5f3ff}
+#surveyToolDock #tools #lassoSelectTool{--tool-accent:#7c3cc8;--tool-bg:#f1e8ff}
+#surveyToolDock #tools #surveyPalettePin{--tool-accent:#d06024;--tool-bg:#fff0dd}
+#surveyToolDock #tools #instructionPinPalette{--tool-accent:#9850aa;--tool-bg:#f7eaff}
+#surveyToolDock #tools #surveyPaletteDelete{--tool-accent:#b63f4a;--tool-bg:#fff0ef}
+#surveyToolDock #tools button[data-tool="text"]{--tool-accent:#156c6e;--tool-bg:#e2faf4}
+#surveyToolDock #tools button[data-tool="highlight"]{--tool-accent:#a77400;--tool-bg:#fff7b8}
+#surveyToolDock #tools button[data-tool="pen"]{--tool-accent:#c44a33;--tool-bg:#ffe9e2}
+#surveyToolDock #tools #handwritingMemoTool{--tool-accent:#17614b;--tool-bg:#e0f6e9}
+#surveyToolDock #tools button[data-tool="rect"]{--tool-accent:#3368cc;--tool-bg:#e4eeff}
+#surveyToolDock #tools button[data-tool="ellipse"]{--tool-accent:#00888c;--tool-bg:#e0f9fa}
+#surveyToolDock #tools button[data-tool="arrow"]{--tool-accent:#aa478f;--tool-bg:#fbe6f4}
+#surveyToolDock #tools button[data-tool="image"]{--tool-accent:#48763d;--tool-bg:#e8f6df}
+#surveyToolDock #tools button.active,
+#surveyToolDock #tools button[aria-pressed="true"],
+#surveyToolDock #tools #handwritingMemoTool[aria-pressed="true"]{
+ background:var(--tool-accent)!important;color:#fff!important;
+ border:2px solid #122f48!important;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--tool-accent)!important;
+}
+#surveyToolDock #tools button.active :is(svg,.ui-icon),
+#surveyToolDock #tools button[aria-pressed="true"] :is(svg,.ui-icon){color:#fff!important}
+#surveyToolDock #tools button:hover:not(.active){filter:saturate(1.2) brightness(.97)}
+#surveyToolDock #tools button:focus-visible{outline:3px solid #e49a21!important;outline-offset:1px!important}
+#surveyToolDock #tools button[data-tool="highlight"] svg{stroke-width:2.6px!important}
+#surveyToolDock #tools button[data-tool="pen"] svg{stroke-width:2px!important}
+#surveyToolDock #tools button[data-tool="image"] svg{stroke-width:2.4px!important}
+/* Keep special controls legible alongside tool colors. */
+#surveyToolDock #dockEditTrigger{background:#e6eef6!important;border-color:#6b91ac!important;color:#224963!important}
