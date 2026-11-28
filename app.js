@@ -42,6 +42,53 @@ function selectIndices(indices){
 function selectedObjects(){return selectionIndices().map(i=>list()[i])}
 function editSelectedWhere(predicate,change){if(pageBusy||rendering)return;const targets=selectedObjects().filter(predicate);if(!targets.length)return;snapshot();targets.forEach(change);draw()}
 function removeSelectedObjects(){if(pageBusy||rendering)return;const indices=selectionIndices();if(!indices.length)return;snapshot();for(const i of indices.reverse())list().splice(i,1);selectIndices([]);draw()}
+/* v1.4.82: transform all pen strokes in one handwritten memo together.
+ * Points are transformed directly; the editable PDF object format is unchanged. */
+function memoGroupSelection(){
+ const ids=selectionIndices();
+ if(ids.length<2)return null;
+ const groupId=list()[ids[0]]?.memoGroupId;
+ if(!groupId||!ids.every(i=>list()[i]?.memoGroupId===groupId&&list()[i].type==='pen'))return null;
+ return ids;
+}
+function memoBounds(indices,objects=list()){
+ const coords=indices.flatMap(i=>objects[i]?.points||[]).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
+ if(!coords.length)return null;
+ const xs=coords.map(p=>p.x),ys=coords.map(p=>p.y);
+ const x=Math.min(...xs),y=Math.min(...ys);
+ return {x,y,w:Math.max(1,Math.max(...xs)-x),h:Math.max(1,Math.max(...ys)-y)};
+}
+function memoRect(indices=memoGroupSelection()){
+ if(!indices)return null;
+ const b=memoBounds(indices);
+ return b?{type:'rect',...b}:null;
+}
+function memoTransform(indices,originals,handle,p){
+ const b=memoBounds(indices,originals);
+ if(!b)return;
+ const cx=b.x+b.w/2,cy=b.y+b.h/2;
+ let apply;
+ if(handle.key==='rotate'){
+  const radians=Math.atan2(p.y-cy,p.x-cx)-Math.atan2(start.y-cy,start.x-cx);
+  const c=Math.cos(radians),sn=Math.sin(radians);
+  apply=pt=>({x:cx+(pt.x-cx)*c-(pt.y-cy)*sn,y:cy+(pt.x-cx)*sn+(pt.y-cy)*c});
+ }else{
+  const left=handle.key.includes('w'),top=handle.key.includes('n');
+  const fixedX=left?b.x+b.w:b.x,fixedY=top?b.y+b.h:b.y;
+  const newW=Math.max(6/Math.max(.25,scale),Math.abs(p.x-fixedX));
+  const newH=Math.max(6/Math.max(.25,scale),Math.abs(p.y-fixedY));
+  const sx=newW/b.w,sy=newH/b.h;
+  const x=left?fixedX-newW:fixedX,y=top?fixedY-newH:fixedY;
+  apply=pt=>({x:x+(pt.x-b.x)*sx,y:y+(pt.y-b.y)*sy});
+ }
+ for(const i of indices){
+  const original=originals[i],target=list()[i];
+  if(!target||!original)continue;
+  target.points=original.points.map(apply);
+  const bx=Math.min(...target.points.map(pt=>pt.x)),by=Math.min(...target.points.map(pt=>pt.y));
+  target.x=bx;target.y=by;
+ }
+}
 function moveAnnotation(o,original,dx,dy){o.x=original.x+dx;o.y=original.y+dy;if(o.type==='pen')o.points=original.points.map(p=>({x:p.x+dx,y:p.y+dy}))}
 
 // v1.4.62: non-destructive vertex/endpoint snapping for geometric annotations.
@@ -130,7 +177,23 @@ function refreshEditablePageStatus(){
  el.dataset.count=String(pageCount);
 }
 
-function draw(){refreshEditablePageStatus();updateTextComposer();if(!start)$('editor').hidden=!doc||!list()[selected];ctx.clearRect(0,0,canvas.width,canvas.height);ctx.save();ctx.scale(scale,scale);applyPageTurn(ctx,pageEntries[page-1]);list().forEach((o,i)=>{paint(ctx,o);if(selectionIndices().includes(i)){const b=bounds(o);ctx.save();ctx.strokeStyle='#8062b7';ctx.lineWidth=1;ctx.setLineDash([5,4]);ctx.save();ctx.translate(b.x+b.w/2,b.y+b.h/2);ctx.rotate((o.rotation||0)*Math.PI/180);ctx.translate(-b.x-b.w/2,-b.y-b.h/2);ctx.strokeRect(b.x,b.y,b.w,b.h);ctx.restore();ctx.setLineDash([]);for(const h of (selectionIndices().length===1?handles(o):[])){ctx.fillStyle='white';ctx.strokeStyle='#8062b7';const r=(window.matchMedia('(pointer:coarse)').matches?8:5)/scale;if(h.key==='rotate'){drawRotationIcon(ctx,h.x,h.y,scale)}else{ctx.fillRect(h.x-r,h.y-r,r*2,r*2);ctx.strokeRect(h.x-r,h.y-r,r*2,r*2)}}ctx.restore()}});if(working&&tool!=='select')paint(ctx,working);if(snapGuide){ctx.save();ctx.beginPath();ctx.arc(snapGuide.x,snapGuide.y,7/Math.max(scale,.1),0,Math.PI*2);ctx.strokeStyle='#188b62';ctx.lineWidth=2/Math.max(scale,.1);ctx.setLineDash([]);ctx.stroke();ctx.restore()}ctx.restore();window.updateTouchSelection?.()}
+function draw(){refreshEditablePageStatus();updateTextComposer();if(!start)$('editor').hidden=!doc||!list()[selected];ctx.clearRect(0,0,canvas.width,canvas.height);ctx.save();ctx.scale(scale,scale);applyPageTurn(ctx,pageEntries[page-1]);list().forEach((o,i)=>{paint(ctx,o);if(selectionIndices().includes(i)){const b=bounds(o);ctx.save();ctx.strokeStyle='#8062b7';ctx.lineWidth=1;ctx.setLineDash([5,4]);ctx.save();ctx.translate(b.x+b.w/2,b.y+b.h/2);ctx.rotate((o.rotation||0)*Math.PI/180);ctx.translate(-b.x-b.w/2,-b.y-b.h/2);ctx.strokeRect(b.x,b.y,b.w,b.h);ctx.restore();ctx.setLineDash([]);for(const h of (selectionIndices().length===1?handles(o):[])){ctx.fillStyle='white';ctx.strokeStyle='#8062b7';const r=(window.matchMedia('(pointer:coarse)').matches?8:5)/scale;if(h.key==='rotate'){drawRotationIcon(ctx,h.x,h.y,scale)}else{ctx.fillRect(h.x-r,h.y-r,r*2,r*2);ctx.strokeRect(h.x-r,h.y-r,r*2,r*2)}}ctx.restore()}});
+ const group=memoGroupSelection();
+ if(group){
+  const rect=memoRect(group);
+  if(rect){
+   const b=bounds(rect);
+   ctx.save();ctx.strokeStyle='#1765ae';ctx.lineWidth=2/Math.max(.25,scale);
+   ctx.setLineDash([5/Math.max(.25,scale),3/Math.max(.25,scale)]);
+   ctx.strokeRect(b.x,b.y,b.w,b.h);ctx.setLineDash([]);
+   for(const h of handles(rect)){
+    if(h.key==='rotate')drawRotationIcon(ctx,h.x,h.y,scale);
+    else{const r=6/Math.max(.25,scale);ctx.fillStyle='white';ctx.fillRect(h.x-r,h.y-r,2*r,2*r);ctx.strokeRect(h.x-r,h.y-r,2*r,2*r)}
+   }
+   ctx.restore();
+  }
+ }
+ if(working&&tool!=='select')paint(ctx,working);if(snapGuide){ctx.save();ctx.beginPath();ctx.arc(snapGuide.x,snapGuide.y,7/Math.max(scale,.1),0,Math.PI*2);ctx.strokeStyle='#188b62';ctx.lineWidth=2/Math.max(scale,.1);ctx.setLineDash([]);ctx.stroke();ctx.restore()}ctx.restore();window.updateTouchSelection?.()}
 async function render(){if(!doc||rendering)return;rendering=true;try{const p=await doc.getPage(page);scale=Number($('zoom').value);if(window.mobileFitMode&&window.matchMedia('(max-width:1024px), (pointer:coarse)').matches){const vw=p.getViewport({scale:1,rotation:p.rotate+(pageEntries[page-1]?.rotation||0)});scale=Math.max(.15,Math.min(2,(document.querySelector('.workspace').clientWidth-28)/vw.width));window.setPDFZoom?.(scale)}const v=p.getViewport({scale,rotation:p.rotate+(pageEntries[page-1]?.rotation||0)});// High-DPI PDF preview: render only the background at higher backing resolution.
  // Keep the annotation overlay at its original CSS/coordinate size to preserve touch hit testing.
  const w=Math.ceil(v.width),h=Math.ceil(v.height);
@@ -344,13 +407,23 @@ let memoGroupSerial=0;
  window.addEventListener('beforeunload',()=>{activeMemoGroup=null});
  sync();
 })();
-canvas.onpointerdown=e=>{if(e.button!==undefined&&e.button!==0)return;if(!doc||rendering||pageBusy)return;dragSnapshotTaken=false;start=point(e);canvas.setPointerCapture(e.pointerId);if(tool==='text'){const hit=topAnnotationAt(start);if(hit>=0&&list()[hit].type==='text')setTool('select',false)}if(tool==='select'){const before=selectionIndices(),hit=topAnnotationAt(start),extend=e.shiftKey||window.multiSelectTouch;dragGroup=null;dragHandle=!extend&&before.length===1&&selected>=0?hitHandle(list()[selected],start):null;if(dragHandle){working=JSON.parse(JSON.stringify(list()[selected]));draw();return}if(extend){const next=new Set(before);if(hit>=0){if(next.has(hit))next.delete(hit);else next.add(hit)}selectIndices([...next]);start=null;working=null;syncEditor();draw();return}if(hit<0)selectIndices([]);else if(!before.includes(hit))selectIndices([hit]);else selected=hit;if(selected>=0){working=JSON.parse(JSON.stringify(list()[selected]));if(selectionIndices().length>1)dragGroup=selectionIndices().map(i=>({i,original:JSON.parse(JSON.stringify(list()[i]))}))}syncEditor();draw();return}if(tool==='stamp'&&stampPreset){snapshot();const o={type:'stamp',x:start.x-stampPreset.w/2,y:start.y-(stampPreset.shape==='instruction-pin'?stampPreset.h:stampPreset.h/2),...stampPreset,color:currentColor};list().push(o);start=null;setTool('select',false);selectIndices([list().length-1]);syncEditor();draw();return}if(tool==='text'){const t=$('text').value;if(!t.trim()){say('文字入力欄に、追加する文字を入力してください。');return}snapshot();list().push({type:tool,x:start.x,y:start.y,text:t,size:currentTextSize,...textStyleControls('text'),color:currentColor});selected=-1;draw();return}if(tool==='image'&&!imgSource)return;if(['arrow','rect','ellipse'].includes(tool))start=snapVertexPoint(start);working={type:tool==='highlight'?'pen':tool,x:start.x,y:start.y,w:0,h:0,color:currentColor,src:tool==='image'?imgSource:undefined,points:tool==='pen'||tool==='highlight'?[start]:undefined,...(tool==='pen'?{lineWidth:1}:tool==='highlight'?{lineWidth:markerWidth,opacity:.3,markerStroke:true}:{})};selected=-1};
+canvas.onpointerdown=e=>{if(e.button!==undefined&&e.button!==0)return;if(!doc||rendering||pageBusy)return;dragSnapshotTaken=false;start=point(e);canvas.setPointerCapture(e.pointerId);if(tool==='text'){const hit=topAnnotationAt(start);if(hit>=0&&list()[hit].type==='text')setTool('select',false)}if(tool==='select'){const before=selectionIndices(),hit=topAnnotationAt(start),extend=e.shiftKey||window.multiSelectTouch;dragGroup=null;const grouped=memoGroupSelection();
+ dragHandle=!extend&&selected>=0?(grouped?hitHandle(memoRect(grouped),start):before.length===1?hitHandle(list()[selected],start):null):null;
+ if(dragHandle){
+  working=JSON.parse(JSON.stringify(list()[selected]));
+  if(grouped)dragGroup=grouped.map(i=>({i,original:JSON.parse(JSON.stringify(list()[i]))}));
+  draw();return;
+ }if(extend){const next=new Set(before);if(hit>=0){if(next.has(hit))next.delete(hit);else next.add(hit)}selectIndices([...next]);start=null;working=null;syncEditor();draw();return}if(hit<0)selectIndices([]);else if(!before.includes(hit))selectIndices([hit]);else selected=hit;if(selected>=0){working=JSON.parse(JSON.stringify(list()[selected]));if(selectionIndices().length>1)dragGroup=selectionIndices().map(i=>({i,original:JSON.parse(JSON.stringify(list()[i]))}))}syncEditor();draw();return}if(tool==='stamp'&&stampPreset){snapshot();const o={type:'stamp',x:start.x-stampPreset.w/2,y:start.y-(stampPreset.shape==='instruction-pin'?stampPreset.h:stampPreset.h/2),...stampPreset,color:currentColor};list().push(o);start=null;setTool('select',false);selectIndices([list().length-1]);syncEditor();draw();return}if(tool==='text'){const t=$('text').value;if(!t.trim()){say('文字入力欄に、追加する文字を入力してください。');return}snapshot();list().push({type:tool,x:start.x,y:start.y,text:t,size:currentTextSize,...textStyleControls('text'),color:currentColor});selected=-1;draw();return}if(tool==='image'&&!imgSource)return;if(['arrow','rect','ellipse'].includes(tool))start=snapVertexPoint(start);working={type:tool==='highlight'?'pen':tool,x:start.x,y:start.y,w:0,h:0,color:currentColor,src:tool==='image'?imgSource:undefined,points:tool==='pen'||tool==='highlight'?[start]:undefined,...(tool==='pen'?{lineWidth:1}:tool==='highlight'?{lineWidth:markerWidth,opacity:.3,markerStroke:true}:{})};selected=-1};
 let inkFrame=0;
 function requestInkDraw(){
  if(inkFrame)return;
  inkFrame=requestAnimationFrame(()=>{inkFrame=0;if(doc&&!rendering)draw()});
 }
-canvas.onpointermove=e=>{if(!working||!start){if(tool==='select'&&selected>=0){const h=hitHandle(list()[selected],point(e));canvas.style.cursor=h?(h.key==='nw'||h.key==='se'?'nwse-resize':h.key==='ne'||h.key==='sw'?'nesw-resize':h.key==='rotate'?'grab':'crosshair'):'move'}return;}const p=point(e),dx=p.x-start.x,dy=p.y-start.y;if(tool==='select'){if(!dragSnapshotTaken){if(dx===0&&dy===0)return;snapshot();dragSnapshotTaken=true}if(dragGroup){const snapped=snapTranslation(dragGroup.map(g=>g.original),dx,dy,selectionIndices());for(const {i,original}of dragGroup)moveAnnotation(list()[i],original,snapped.dx,snapped.dy);draw();return}const o=list()[selected];if(dragHandle){if(dragHandle.key==='rotate'){const b=bounds(working),cx=b.x+b.w/2,cy=b.y+b.h/2;o.rotation=(working.rotation||0)+(Math.atan2(p.y-cy,p.x-cx)-Math.atan2(start.y-cy,start.x-cx))*180/Math.PI}else resizeAnnotation(o,working,dragHandle,vertexSnapEnabled&&!(working.rotation||0)&&['arrow','rect','ellipse'].includes(working.type)?snapVertexPoint(p,selectionIndices()):p);draw();return}const snapped=snapTranslation([working],dx,dy,selectionIndices());o.x=working.x+snapped.dx;o.y=working.y+snapped.dy;if(o.type==='pen')o.points=working.points.map(v=>({x:v.x+dx,y:v.y+dy}))}else if(tool==='pen'||tool==='highlight'){working.points.push(p);requestInkDraw();return;}else{const end=['arrow','rect','ellipse'].includes(tool)?snapVertexPoint(p):p;working.w=end.x-start.x;working.h=end.y-start.y}draw()};
+canvas.onpointermove=e=>{if(!working||!start){if(tool==='select'&&selected>=0){const h=hitHandle(list()[selected],point(e));canvas.style.cursor=h?(h.key==='nw'||h.key==='se'?'nwse-resize':h.key==='ne'||h.key==='sw'?'nesw-resize':h.key==='rotate'?'grab':'crosshair'):'move'}return;}const p=point(e),dx=p.x-start.x,dy=p.y-start.y;if(tool==='select'){if(!dragSnapshotTaken){if(dx===0&&dy===0)return;snapshot();dragSnapshotTaken=true}if(dragGroup&&dragHandle&&memoGroupSelection()){
+ const indices=memoGroupSelection(),originals=Object.fromEntries(dragGroup.map(g=>[g.i,g.original]));
+ memoTransform(indices,originals,dragHandle,p);draw();return;
+}
+if(dragGroup){const snapped=snapTranslation(dragGroup.map(g=>g.original),dx,dy,selectionIndices());for(const {i,original}of dragGroup)moveAnnotation(list()[i],original,snapped.dx,snapped.dy);draw();return}const o=list()[selected];if(dragHandle){if(dragHandle.key==='rotate'){const b=bounds(working),cx=b.x+b.w/2,cy=b.y+b.h/2;o.rotation=(working.rotation||0)+(Math.atan2(p.y-cy,p.x-cx)-Math.atan2(start.y-cy,start.x-cx))*180/Math.PI}else resizeAnnotation(o,working,dragHandle,vertexSnapEnabled&&!(working.rotation||0)&&['arrow','rect','ellipse'].includes(working.type)?snapVertexPoint(p,selectionIndices()):p);draw();return}const snapped=snapTranslation([working],dx,dy,selectionIndices());o.x=working.x+snapped.dx;o.y=working.y+snapped.dy;if(o.type==='pen')o.points=working.points.map(v=>({x:v.x+dx,y:v.y+dy}))}else if(tool==='pen'||tool==='highlight'){working.points.push(p);requestInkDraw();return;}else{const end=['arrow','rect','ellipse'].includes(tool)?snapVertexPoint(p):p;working.w=end.x-start.x;working.h=end.y-start.y}draw()};
 /* v1.4.75: Snap ONLY a sufficiently straight completed freehand/marker
  * stroke into a clean segment. Keep type 'pen', styling and PDF JSON schema.
  * Do not alter existing saved strokes, loops, corners or clearly curved paths. */
