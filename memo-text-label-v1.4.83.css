@@ -1,0 +1,24 @@
+/* v1.4.83: only the handwriting-memo palette button uses a text label.
+   Fits the narrow left-side tool palette on desktop and tablets. */
+#surveyToolDock #tools #handwritingMemoTool,
+#surveyToolDock.dock-left #tools #handwritingMemoTool{
+ display:flex!important;
+ align-items:center!important;
+ justify-content:center!important;
+ min-width:0!important;
+ width:100%!important;
+ padding:2px 1px!important;
+ white-space:nowrap!important;
+ font-family:system-ui,"Yu Gothic",sans-serif!important;
+ font-size:10px!important;
+ font-weight:800!important;
+ line-height:1.1!important;
+ letter-spacing:-.5px!important;
+ text-align:center!important;
+}
+#surveyToolDock #tools #handwritingMemoTool svg,
+#surveyToolDock #tools #handwritingMemoTool .ui-icon{display:none!important}
+@media(max-width:480px){
+ #surveyToolDock #tools #handwritingMemoTool,
+ #surveyToolDock.dock-left #tools #handwritingMemoTool{font-size:9px!important}
+}
