@@ -372,7 +372,7 @@ let memoGroupSerial=0;
  button.title='文字メモ：開始してから終了するまでの手書き線を、1つのメモとして選択・移動・削除';
  button.setAttribute('aria-label','文字メモの開始と終了');
  button.setAttribute('aria-pressed','false');
- button.innerHTML='<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM7 9h10M7 13h7M7 17h5"/></svg><span>文字メモ</span>';
+ button.textContent='文字メモ';
  const penButton=tools.querySelector('[data-tool="pen"]');
  if(penButton)penButton.after(button);else tools.append(button);
  const sync=()=>{button.setAttribute('aria-pressed',String(Boolean(activeMemoGroup)));button.classList.toggle('active',Boolean(activeMemoGroup));button.title=activeMemoGroup?'文字メモを終了（今までの筆跡を1つにまとめる）':'文字メモを開始（漢字の画をまとめて記録）'};
