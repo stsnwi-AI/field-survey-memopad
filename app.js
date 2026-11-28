@@ -16,8 +16,29 @@ function syncMarkerControls(){
 }const say=t=>$('status').textContent=t;
 function snapshot(){redoStack=[];window.invalidateMobileShare?.();history.push(JSON.stringify({items,entries:pageEntries,page}));if(history.length>60)history.shift();dirty=true}function list(){const id=pageEntries[page-1]?.id||'empty';return items[id]||(items[id]=[])}function setTool(t,announce=true){if(t!=='select'){selected=-1;$('editor').hidden=true;draw()}tool=t;syncMarkerControls();document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===t));const instructionButton=document.getElementById('instructionPinPalette');if(instructionButton){const active=t==='stamp'&&stampPreset?.shape==='instruction-pin';instructionButton.classList.toggle('active',active);instructionButton.setAttribute('aria-pressed',String(active));}canvas.style.cursor=t==='select'?'default':'crosshair';updateTextComposer();if(announce)say(t==='text'?'入力欄に文字を入れて、PDF上の配置場所を押してください。':t==='select'?'':t==='highlight'?'マーカー：太さ'+markerWidth.toFixed(1)+'の半透明線。変更後の太さを維持します。':t==='pen'?'手書き：太さ1.0、初期色は赤。ペンを選択中は続けて文字や線を描けます。':'PDF上でドラッグしてください。')}
 let selectedIndexes=new Set(),selectionList=null,dragGroup=null;
-function selectionIndices(){const a=list();if(selectionList!==a||selected<0||!a[selected]){selectionList=a;selectedIndexes=new Set(selected>=0&&a[selected]?[selected]:[])}else if(!selectedIndexes.has(selected))selectedIndexes=new Set([selected]);return [...selectedIndexes].filter(i=>a[i]).sort((a,b)=>a-b)}
-function selectIndices(indices){selectionList=list();selectedIndexes=new Set(indices.filter(i=>selectionList[i]));selected=selectedIndexes.size?[...selectedIndexes].at(-1):-1}
+/* v1.4.81: Each stroke remains an editable pen object. groupId links all
+ * strokes from the same user-defined handwritten memo in saved PDF JSON. */
+function expandMemoSelection(indices,entries){
+ const selectedSet=new Set(indices.filter(i=>entries[i]));
+ const ids=new Set([...selectedSet].map(i=>entries[i]?.memoGroupId).filter(Boolean));
+ if(ids.size)entries.forEach((o,i)=>{if(ids.has(o.memoGroupId))selectedSet.add(i)});
+ return [...selectedSet].sort((a,b)=>a-b);
+}
+function selectionIndices(){
+ const entries=list();
+ if(selectionList!==entries||selected<0||!entries[selected]){
+  selectionList=entries;
+  selectedIndexes=new Set(selected>=0&&entries[selected]?expandMemoSelection([selected],entries):[]);
+ }else if(!selectedIndexes.has(selected)){
+  selectedIndexes=new Set(expandMemoSelection([selected],entries));
+ }
+ return expandMemoSelection([...selectedIndexes],entries);
+}
+function selectIndices(indices){
+ selectionList=list();
+ selectedIndexes=new Set(expandMemoSelection(indices,selectionList));
+ selected=selectedIndexes.size?[...selectedIndexes].at(-1):-1;
+}
 function selectedObjects(){return selectionIndices().map(i=>list()[i])}
 function editSelectedWhere(predicate,change){if(pageBusy||rendering)return;const targets=selectedObjects().filter(predicate);if(!targets.length)return;snapshot();targets.forEach(change);draw()}
 function removeSelectedObjects(){if(pageBusy||rendering)return;const indices=selectionIndices();if(!indices.length)return;snapshot();for(const i of indices.reverse())list().splice(i,1);selectIndices([]);draw()}
@@ -276,6 +297,53 @@ let lassoMode=false,lassoStroke=null;
  },true);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&lassoMode){setMode(false);draw()}});
 })();
+/* Grouping is explicit so adjacent independent handwriting is never merged.
+ * The next invocation after finishing creates a new memo ID.
+ */
+let activeMemoGroup=null;
+let memoGroupSerial=0;
+(function installMemoTool(){
+ const tools=document.getElementById('tools');if(!tools)return;
+ const button=document.createElement('button');
+ button.type='button';button.id='handwritingMemoTool';
+ button.title='文字メモ：開始してから終了するまでの手書き線を、1つのメモとして選択・移動・削除';
+ button.setAttribute('aria-label','文字メモの開始と終了');
+ button.setAttribute('aria-pressed','false');
+ button.innerHTML='<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM7 9h10M7 13h7M7 17h5"/></svg><span>文字メモ</span>';
+ const penButton=tools.querySelector('[data-tool="pen"]');
+ if(penButton)penButton.after(button);else tools.append(button);
+ const sync=()=>{button.setAttribute('aria-pressed',String(Boolean(activeMemoGroup)));button.classList.toggle('active',Boolean(activeMemoGroup));button.title=activeMemoGroup?'文字メモを終了（今までの筆跡を1つにまとめる）':'文字メモを開始（漢字の画をまとめて記録）'};
+ const finishMemo=()=>{
+  const id=activeMemoGroup;
+  if(!id)return;
+  activeMemoGroup=null;sync();
+  const indices=list().map((o,i)=>o.memoGroupId===id?i:-1).filter(i=>i>=0);
+  if(indices.length){
+   setTool('select',false);
+   selectIndices(indices);
+   draw();
+   say(indices.length+'画を1つの文字メモにまとめました。');
+  }
+ };
+ button.addEventListener('click',()=>{
+  if(activeMemoGroup){finishMemo();return}
+  activeMemoGroup='memo-'+Date.now().toString(36)+'-'+(++memoGroupSerial).toString(36);
+  setTool('pen',false);
+  if(typeof setTouchMode==='function')setTouchMode('edit',false);
+  sync();
+  say('文字メモ：続けて書いてください。終わったら「文字メモ」をもう一度押します。');
+ });
+ tools.addEventListener('click',e=>{
+  if(!activeMemoGroup)return;
+  const other=e.target.closest('button');
+  if(other&&other!==button&&other.matches('[data-tool],#lassoSelectTool,#surveyPalettePin,#instructionPinPalette')){
+   finishMemo();
+  }
+ },true);
+ // Reset active mode when a new PDF is loaded into the same editor.
+ window.addEventListener('beforeunload',()=>{activeMemoGroup=null});
+ sync();
+})();
 canvas.onpointerdown=e=>{if(e.button!==undefined&&e.button!==0)return;if(!doc||rendering||pageBusy)return;dragSnapshotTaken=false;start=point(e);canvas.setPointerCapture(e.pointerId);if(tool==='text'){const hit=topAnnotationAt(start);if(hit>=0&&list()[hit].type==='text')setTool('select',false)}if(tool==='select'){const before=selectionIndices(),hit=topAnnotationAt(start),extend=e.shiftKey||window.multiSelectTouch;dragGroup=null;dragHandle=!extend&&before.length===1&&selected>=0?hitHandle(list()[selected],start):null;if(dragHandle){working=JSON.parse(JSON.stringify(list()[selected]));draw();return}if(extend){const next=new Set(before);if(hit>=0){if(next.has(hit))next.delete(hit);else next.add(hit)}selectIndices([...next]);start=null;working=null;syncEditor();draw();return}if(hit<0)selectIndices([]);else if(!before.includes(hit))selectIndices([hit]);else selected=hit;if(selected>=0){working=JSON.parse(JSON.stringify(list()[selected]));if(selectionIndices().length>1)dragGroup=selectionIndices().map(i=>({i,original:JSON.parse(JSON.stringify(list()[i]))}))}syncEditor();draw();return}if(tool==='stamp'&&stampPreset){snapshot();const o={type:'stamp',x:start.x-stampPreset.w/2,y:start.y-(stampPreset.shape==='instruction-pin'?stampPreset.h:stampPreset.h/2),...stampPreset,color:currentColor};list().push(o);start=null;setTool('select',false);selectIndices([list().length-1]);syncEditor();draw();return}if(tool==='text'){const t=$('text').value;if(!t.trim()){say('文字入力欄に、追加する文字を入力してください。');return}snapshot();list().push({type:tool,x:start.x,y:start.y,text:t,size:currentTextSize,...textStyleControls('text'),color:currentColor});selected=-1;draw();return}if(tool==='image'&&!imgSource)return;if(['arrow','rect','ellipse'].includes(tool))start=snapVertexPoint(start);working={type:tool==='highlight'?'pen':tool,x:start.x,y:start.y,w:0,h:0,color:currentColor,src:tool==='image'?imgSource:undefined,points:tool==='pen'||tool==='highlight'?[start]:undefined,...(tool==='pen'?{lineWidth:1}:tool==='highlight'?{lineWidth:markerWidth,opacity:.3,markerStroke:true}:{})};selected=-1};
 let inkFrame=0;
 function requestInkDraw(){
@@ -350,7 +418,7 @@ function finish(e){
   }
   const shape=['rect','ellipse','image'].includes(tool),vector=tool==='arrow';
   const valid=tool==='pen'||tool==='highlight'||shape&&(Math.abs(working.w)>=2&&Math.abs(working.h)>=2)||vector&&Math.hypot(working.w,working.h)>=3;
-  if(valid){if(tool==='image'){const b=bounds(working);Object.assign(working,b)}if(tool==='pen'||tool==='highlight')straightenCompletedStroke(working);snapshot();list().push(working)}}working=null;start=null;dragHandle=null;dragGroup=null;snapGuide=null;if(tool==='select')syncEditor();else if(tool==='pen'){selectIndices([]);$('editor').hidden=true;}draw()}canvas.onpointerup=finish;canvas.onpointercancel=finish;
+  if(valid){if(tool==='image'){const b=bounds(working);Object.assign(working,b)}if(tool==='pen'||tool==='highlight'){if(activeMemoGroup&&tool==='pen'){working.memoGroupId=activeMemoGroup}else straightenCompletedStroke(working)}snapshot();list().push(working)}}working=null;start=null;dragHandle=null;dragGroup=null;snapGuide=null;if(tool==='select')syncEditor();else if(tool==='pen'){selectIndices([]);$('editor').hidden=true;}draw()}canvas.onpointerup=finish;canvas.onpointercancel=finish;
 $('undo').onclick=()=>travelHistory(false);$('delete').onclick=removeSelectedObjects;
 $('prev').onclick=()=>{if(page>1&&!rendering){page--;selected=-1;render().catch(e=>say('ページの表示に失敗しました：'+e.message))}};$('next').onclick=()=>{if(doc&&page<doc.numPages&&!rendering){page++;selected=-1;render().catch(e=>say('ページの表示に失敗しました：'+e.message))}};$('zoom').onchange=()=>render().catch(e=>say('ページの表示に失敗しました：'+e.message));
 function download(data,name){const u=URL.createObjectURL(new Blob([data],{type:'application/pdf'})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
