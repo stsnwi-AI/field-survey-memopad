@@ -419,7 +419,7 @@ function requestInkDraw(){
  if(inkFrame)return;
  inkFrame=requestAnimationFrame(()=>{inkFrame=0;if(doc&&!rendering)draw()});
 }
-canvas.onpointermove=e=>{if(!working||!start){if(tool==='select'&&selected>=0){const h=hitHandle(list()[selected],point(e));canvas.style.cursor=h?(h.key==='nw'||h.key==='se'?'nwse-resize':h.key==='ne'||h.key==='sw'?'nesw-resize':h.key==='rotate'?'grab':'crosshair'):'move'}return;}const p=point(e),dx=p.x-start.x,dy=p.y-start.y;if(tool==='select'){if(!dragSnapshotTaken){if(dx===0&&dy===0)return;snapshot();dragSnapshotTaken=true}if(dragGroup&&dragHandle&&memoGroupSelection()){
+canvas.onpointermove=e=>{if(!working||!start){if(tool==='select'&&selected>=0){const groupRect=memoRect();const h=hitHandle(groupRect||list()[selected],point(e));canvas.style.cursor=h?(h.key==='nw'||h.key==='se'?'nwse-resize':h.key==='ne'||h.key==='sw'?'nesw-resize':h.key==='rotate'?'grab':'crosshair'):'move'}return;}const p=point(e),dx=p.x-start.x,dy=p.y-start.y;if(tool==='select'){if(!dragSnapshotTaken){if(dx===0&&dy===0)return;snapshot();dragSnapshotTaken=true}if(dragGroup&&dragHandle&&memoGroupSelection()){
  const indices=memoGroupSelection(),originals=Object.fromEntries(dragGroup.map(g=>[g.i,g.original]));
  memoTransform(indices,originals,dragHandle,p);draw();return;
 }
