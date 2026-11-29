@@ -92,8 +92,9 @@
   }
   const addPDF=document.createElement('button');
   addPDF.type='button';addPDF.id='workspaceAddPDF';
-  addPDF.textContent='＋ 追加';
-  addPDF.title='PDFを別タブに追加';
+  addPDF.textContent='＋ 別PDF';
+  addPDF.title='別のPDFを選ぶ（複数PDF画面ではタブ追加、単独編集では別タブへ移動）';
+  addPDF.setAttribute('aria-label','別PDFを選ぶ');
   addPDF.onclick=()=>{
     try{
       if(window.parent!==window){
