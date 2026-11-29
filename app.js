@@ -568,43 +568,39 @@ $('addPDF').onclick=()=>{if(doc)$('appendFile').click();else say('先にPDFを�
 $('appendFile').onchange=async ev=>{const files=[...ev.target.files];ev.target.value='';if(!files.length)return;await runPageEdit(async()=>{const incoming=[];for(const f of files)incoming.push(await prepareSource(await f.arrayBuffer()));snapshot();for(const s of incoming){const idx=sources.push(s)-1;for(let i=1;i<=s.doc.numPages;i++)pageEntries.push({id:newPageId(),source:idx,index:i,rotation:0})}},'別のPDFを末尾に追加しました。前へ・後へで並べ替えできます。')};
 $('blankPage').onclick=()=>runPageEdit(async()=>{const pdf=await PDFLib.PDFDocument.create();const e=pageEntries[page-1];pdf.addPage(e.rotation%180?[e.h,e.w]:[e.w,e.h]);const s=await prepareSource(await pdf.save());snapshot();const idx=sources.push(s)-1;pageEntries.splice(page,0,{id:newPageId(),source:idx,index:1,rotation:0})},'表示中のページの後に空白ページを追加しました。');
 async function buildEditedPDF(entries,embedEditable=false){const pdf=await PDFLib.PDFDocument.create(),loaded=new Map();for(const e of entries){if(!loaded.has(e.source))loaded.set(e.source,await PDFLib.PDFDocument.load(sources[e.source].bytes));const [p]=await pdf.copyPages(loaded.get(e.source),[e.index-1]);pdf.addPage(p);const annotations=items[e.id]||[];if(annotations.length){const view=(await sources[e.source].doc.getPage(e.index)).getViewport({scale:1});const c=document.createElement('canvas');c.width=Math.ceil(view.width*2);c.height=Math.ceil(view.height*2);const g=c.getContext('2d');g.scale(2,2);for(const o of annotations){if(o.type==='image'){const im=imageFor(o.src);if(!im.complete)await new Promise((r,j)=>{im.addEventListener('load',r,{once:true});im.addEventListener('error',j,{once:true})})}paint(g,o)}const png=await pdf.embedPng(c.toDataURL('image/png'));const angle=((p.getRotation().angle%360)+360)%360,W=p.getWidth(),H=p.getHeight();const pos=angle===90?{x:W,y:0,width:H,height:W}:angle===180?{x:W,y:H,width:W,height:H}:angle===270?{x:0,y:H,width:H,height:W}:{x:0,y:0,width:W,height:H};p.drawImage(png,{...pos,rotate:PDFLib.degrees(angle)})}p.setRotation(PDFLib.degrees((p.getRotation().angle+e.rotation)%360))}if(embedEditable){const project=makeProject();await pdf.attach(new TextEncoder().encode(JSON.stringify(project)),'kantan-edit-data.json',{mimeType:'application/json',description:'Editable annotations and source PDFs'});}return pdf.save({useObjectStreams:false})}
-function choosePDFName(defaultName){return new Promise(resolve=>{const dlg=$('saveNameDialog'),field=$('saveFileName');field.value=defaultName;dlg.hidden=false;const finish=value=>{dlg.hidden=true;field.onkeydown=null;$('confirmSaveName').onclick=null;$('cancelSaveName').onclick=null;resolve(value)};$('confirmSaveName').onclick=()=>{let name=field.value.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');if(!name){field.focus();return}finish(name.toLowerCase().endsWith('.pdf')?name:name+'.pdf')};$('cancelSaveName').onclick=()=>finish(null);field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('confirmSaveName').click()}else if(e.key==='Escape')finish(null)};field.focus();field.select()})}
-/* v1.4.89: In iPad standalone/Safari, downloading a blob may replace the
- * editor with native PDF preview. Generate and validate the PDF first, then
- * use a fresh user gesture to open the iPad file-sharing sheet.
- * Do not navigate this editing window, close tabs, or clear PDF state. */
-const isIOSPDFSave=/(iPad|iPhone|iPod)/i.test(navigator.userAgent)||
-  (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-let pendingIOSPDFFile=null;
-let iosShareAction=null;
-function prepareIOSFileShare(data,name){
-  const file=new File([data],name,{type:'application/pdf'});
-  if(typeof navigator.share!=='function'||typeof navigator.canShare!=='function'||
-     !navigator.canShare({files:[file]}))return false;
-  pendingIOSPDFFile=file;
-  if(!iosShareAction){
-    iosShareAction=document.createElement('button');
-    iosShareAction.id='iosSavePDFToFiles';
-    iosShareAction.type='button';
-    iosShareAction.textContent='ファイルに保存・共有';
-    iosShareAction.title='iPadの共有メニューで「ファイルに保存」を選びます。編集画面は開いたままです。';
-    iosShareAction.style.cssText='min-height:44px;padding:7px 9px;border-radius:7px;background:#17614b;color:white;font-weight:700;border:2px solid #e99b2b;';
-    $('save').insertAdjacentElement('afterend',iosShareAction);
-    iosShareAction.addEventListener('click',()=>{
-      if(!pendingIOSPDFFile||pageBusy)return;
-      // Call navigator.share immediately inside this tap; iOS requires user activation.
-      const fileToShare=pendingIOSPDFFile;
-      navigator.share({files:[fileToShare],title:fileToShare.name})
-        .then(()=>say('iPadの共有画面を閉じました。ファイルに保存できたか保存先で確認してください。編集画面はそのままです。'))
-        .catch(e=>say(e.name==='AbortError'?'保存・共有をキャンセルしました。編集画面はそのままです。':'iPadの共有画面を開けませんでした：'+e.message));
-    });
+/* v1.4.90: iOS single Save workflow. Prepare and validate the PDF before
+ * showing the existing save-name dialog. The confirm tap invokes navigator.share
+ * immediately, keeping the user-activation required by iPad Safari. No second
+ * toolbar button or document navigation is created. */
+function choosePDFName(defaultName,shareBytes=null){return new Promise(resolve=>{
+ const dlg=$('saveNameDialog'),field=$('saveFileName');
+ field.value=defaultName;dlg.hidden=false;
+ const finish=value=>{dlg.hidden=true;field.onkeydown=null;$('confirmSaveName').onclick=null;$('cancelSaveName').onclick=null;resolve(value)};
+ $('confirmSaveName').onclick=()=>{
+  let name=field.value.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');
+  if(!name){field.focus();return}
+  name=name.toLowerCase().endsWith('.pdf')?name:name+'.pdf';
+  if(shareBytes!==null){
+   const file=new File([shareBytes],name,{type:'application/pdf'});
+   // Called inside this button click, not after an awaited generation step.
+   try{
+    const promise=navigator.share({files:[file],title:name});
+    finish({iosShareStarted:true});
+    Promise.resolve(promise).then(()=>say('iPadの共有画面を閉じました。「ファイルに保存」が完了したか保存先を確認してください。編集画面はそのままです。'))
+      .catch(e=>say(e.name==='AbortError'?'保存・共有をキャンセルしました。編集画面はそのままです。':'共有メニューで保存できませんでした：'+e.message));
+   }catch(e){say('共有メニューを開けませんでした：'+e.message+'。もう一度「保存」を押してください。');}
+   return;
   }
-  iosShareAction.hidden=false;
-  say('PDFの内容を検証して準備しました。画面上部の「ファイルに保存・共有」を押し、iPadの「ファイルに保存」を選んでください。編集画面は閉じません。');
-  return true;
-}
+  finish(name);
+ };
+ $('cancelSaveName').onclick=()=>finish(null);
+ field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('confirmSaveName').click()}else if(e.key==='Escape')finish(null)};
+ field.focus();field.select();
+})}
+const isIOSPDFSave=/(iPad|iPhone|iPod)/i.test(navigator.userAgent)||
+ (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 async function savePDFAs(data,name){if(window.showSaveFilePicker){try{document.documentElement.style.cursor='auto';document.body.style.cursor='auto';if(typeof canvas!=='undefined'&&canvas)canvas.style.cursor='auto';const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'PDF',accept:{'application/pdf':['.pdf']}}]});const writable=await handle.createWritable();await writable.write(new Blob([data],{type:'application/pdf'}));await writable.close();return 'saved'}catch(e){if(e.name==='AbortError')return 'cancelled';console.warn('Save picker unavailable, using download',e)}finally{document.documentElement.style.cursor='';document.body.style.cursor='';if(typeof canvas!=='undefined'&&canvas)canvas.style.cursor='default'}}download(data,name);return 'downloaded'}
-async function saveDocument(extract){if(!doc||pageBusy||rendering)return;if(iosShareAction)iosShareAction.hidden=true;pendingIOSPDFFile=null;const entries=extract?requireTargets():pageEntries;if(!entries.length)return;const name=await choosePDFName($('filename').textContent.replace(/\.pdf$/i,'')+(extract?'_選択ページ.pdf':'_編集済み.pdf'));if(!name)return;pageBusy=true;$('save').disabled=true;say('PDFを保存しています…');try{if(!extract)await window.surveyPreparePDFSave?.();const data=await buildEditedPDF(entries,!extract);if(!extract){const recovered=await extractEmbeddedProject(new Uint8Array(data));
+async function saveDocument(extract){if(!doc||pageBusy||rendering)return;const entries=extract?requireTargets():pageEntries;if(!entries.length)return;const defaultName=$('filename').textContent.replace(/\.pdf$/i,'')+(extract?'_選択ページ.pdf':'_編集済み.pdf');let name=isIOSPDFSave?null:await choosePDFName(defaultName);if(!isIOSPDFSave&&!name)return;pageBusy=true;$('save').disabled=true;say('PDFを保存しています…');try{if(!extract)await window.surveyPreparePDFSave?.();const data=await buildEditedPDF(entries,!extract);if(!extract){const recovered=await extractEmbeddedProject(new Uint8Array(data));
 if(!recovered||recovered.format!=='kantan-pdf-project'||!Array.isArray(recovered.pageEntries)||recovered.pageEntries.length!==pageEntries.length||JSON.stringify(recovered.annotationsByPage)!==JSON.stringify(items)||JSON.stringify(recovered.pageEntries)!==JSON.stringify(pageEntries)||JSON.stringify(recovered.surveyData??null)!==JSON.stringify(window.surveyPDFExport?.()??null))throw Error('保存PDF内の調査写真・コメントを検証できませんでした。保存を中止しました。');
 // v1.4.66: Verify every page, source PDF and annotation count before allowing a download.
 // A visually rendered page does not prove that its underlying editable data survived.
@@ -618,10 +614,23 @@ try{
  if(checkPdf.numPages!==pageEntries.length)throw Error('保存PDFのページ数が一致しません。');
  const checkAttachments=await checkPdf.getAttachments();
  if(!checkAttachments||!Object.values(checkAttachments).some(a=>a?.filename?.endsWith('kantan-edit-data.json')))throw Error('再編集情報がPDFに添付されていません。');
-}finally{await checkPdf.destroy()}}if(isIOSPDFSave&&prepareIOSFileShare(data,name))return;const outcome=await savePDFAs(data,name);if(outcome==='cancelled'){say('保存を取り消しました。');return}if(!extract){if(outcome==='saved'){dirty=false;history=[];$('filename').textContent=name}else{say('PDFをダウンロードしました。保存完了を確認してください。');return}}say(extract?'選択ページを保存しました。':'再編集情報付きPDFを保存しました。アプリを再起動しても編集できます。')}catch(e){say('保存できませんでした：'+e.message)}finally{pageBusy=false;$('save').disabled=false}}
+}finally{await checkPdf.destroy()}}if(isIOSPDFSave){
+ const testFile=new File([data],defaultName,{type:'application/pdf'});
+ if(typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[testFile]})){
+  const shareResult=await choosePDFName(defaultName,data);
+  if(shareResult===null){say('保存を取り消しました。編集画面はそのままです。');return}
+  if(shareResult?.iosShareStarted){say('共有メニューから「ファイルに保存」を選択してください。元の編集画面は保持します。');return}
+  // For an unexpected response, do not navigate to a PDF preview.
+  say('共有メニューを開けませんでした。PDFの編集状態は保持されています。');return;
+ }
+ // Unsupported iPad browsers retain the original download fallback.
+ name=await choosePDFName(defaultName);
+ if(!name)return;
+}
+const outcome=await savePDFAs(data,name);if(outcome==='cancelled'){say('保存を取り消しました。');return}if(!extract){if(outcome==='saved'){dirty=false;history=[];$('filename').textContent=name}else{say('PDFをダウンロードしました。保存完了を確認してください。');return}}say(extract?'選択ページを保存しました。':'再編集情報付きPDFを保存しました。アプリを再起動しても編集できます。')}catch(e){say('保存できませんでした：'+e.message)}finally{pageBusy=false;$('save').disabled=false}}
 $('extractPages').onclick=()=>saveDocument(true);
 // Block document mutations while asynchronous page work or export is in progress.
-for(const event of ['click','change','pointerdown'])document.addEventListener(event,e=>{if(pageBusy){e.preventDefault();e.stopImmediatePropagation()}},true);
+for(const event of ['click','change','pointerdown'])document.addEventListener(event,e=>{if(pageBusy&&!e.target.closest('#saveNameDialog')){e.preventDefault();e.stopImmediatePropagation()}},true);
 
 $("file").closest("label").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("file").click()}});
 
