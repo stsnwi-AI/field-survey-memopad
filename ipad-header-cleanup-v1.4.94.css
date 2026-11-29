@@ -1,0 +1,43 @@
+/* v1.4.94 — no duplicate Open in the shared PC/iPad toolbar, no
+ * below-toolbar editing band. Keep file input and text editing alive. */
+body>header>label.open,
+#fixedPageNav #unifiedToolbarExtras>label.open{
+ display:none!important;
+}
+/* Old editor CSS explicitly uses display:block on #textComposer even
+ * when its hidden attribute is present. Restore correct hidden behavior. */
+.workspace .bar>#textComposer[hidden]{
+ display:none!important;
+}
+/* Text editing remains functional: when an existing text object is selected,
+ * show its existing editing field as a floating popover, not a full-width bar
+ * underneath the 現場メモ toolbar. */
+.workspace .bar>#textComposer:not([hidden]){
+ display:block!important;
+ position:fixed!important;
+ top:44px!important;
+ right:12px!important;
+ left:auto!important;
+ width:min(340px,calc(100vw - 24px))!important;
+ min-width:0!important;
+ max-width:calc(100vw - 24px)!important;
+ padding:9px 11px!important;
+ margin:0!important;
+ background:#fff!important;
+ border:2px solid #4a809e!important;
+ border-radius:8px!important;
+ box-shadow:0 5px 18px #142c3a55!important;
+ z-index:180!important;
+ flex:0 0 auto!important;
+}
+.workspace .bar>#textComposer:not([hidden]) textarea{
+ display:block!important;
+ width:100%!important;
+ min-height:64px!important;
+ max-height:150px!important;
+ background:#fff!important;
+ color:#142f42!important;
+ font-size:16px!important;
+}
+/* The lower inline navigation strip must not claim space for a hidden
+ * text composer. The PDF editing canvas and object handlers are unchanged. */
