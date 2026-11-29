@@ -154,8 +154,61 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
  #tabs .tab-wrap{min-width:105px!important;max-width:205px!important}
  #tabs .tab{max-width:170px!important;font-size:12px!important}
 }
+
+/* v1.4.94: make the actual filename glyphs an explicit, opaque text element
+   instead of relying on iPad's compressed native button label rendering. */
+#tabs{ -webkit-text-size-adjust:100%!important;text-size-adjust:100%!important; }
+#tabs .tab-wrap, #tabs .tab{
+ transform:none!important;
+ -webkit-transform:none!important;
+ filter:none!important;
+ -webkit-filter:none!important;
+ mask:none!important;
+ -webkit-mask:none!important;
+ opacity:1!important;
+}
+#tabs .tab{
+ display:flex!important;
+ flex:1 1 auto!important;
+ align-items:center!important;
+ justify-content:flex-start!important;
+ font:700 15px/1.2 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif!important;
+ color:#102e41!important;
+ -webkit-text-fill-color:#102e41!important;
+ background-color:#fff!important;
+ min-height:28px!important;
+ overflow:hidden!important;
+}
+#tabs .tab .pdf-tab-name{
+ display:block!important;
+ min-width:0!important;
+ width:100%!important;
+ font:inherit!important;
+ font-weight:750!important;
+ color:#102e41!important;
+ -webkit-text-fill-color:#102e41!important;
+ white-space:nowrap!important;
+ overflow:hidden!important;
+ text-overflow:ellipsis!important;
+ opacity:1!important;
+ filter:none!important;
+ -webkit-filter:none!important;
+ text-shadow:none!important;
+ letter-spacing:normal!important;
+ -webkit-font-smoothing:antialiased;
+}
+#tabs .tab[aria-selected="true"] .pdf-tab-name{
+ color:#061f31!important;
+ -webkit-text-fill-color:#061f31!important;
+ font-weight:850!important;
+}
+#tabs .tab-close{
+ background-color:#fff!important;
+ color:#922132!important;
+ -webkit-text-fill-color:#922132!important;
+}
 </style></head><body>
-<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.93-dev ／図面ごとに編集状態を保持</small></div>
+<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.94-dev ／図面ごとに編集状態を保持</small></div>
 <div class="actions"><label class="add" for="addFiles">＋ PDFを追加<input id="addFiles" type="file" accept="application/pdf,.pdf" multiple></label></div></header>
 <nav id="tabs" role="tablist" aria-label="開いているPDF"></nav>
 <main id="workspace"><div id="empty" class="home-welcome">
@@ -226,7 +279,7 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    const id='pdf-tab-'+(++serial),tab=document.createElement('button'),frame=document.createElement('iframe');
    const wrapper=document.createElement('div'),close=document.createElement('button');
    wrapper.className='tab-wrap';
-   tab.className='tab';tab.type='button';tab.setAttribute('role','tab');tab.setAttribute('aria-selected','false');tab.textContent=file.name;tab.title=file.name;
+   tab.className='tab';tab.type='button';tab.setAttribute('role','tab');tab.setAttribute('aria-selected','false');tab.replaceChildren(Object.assign(document.createElement('span'),{className:'pdf-tab-name',textContent:file.name}));tab.title=file.name;tab.setAttribute('aria-label',file.name);
    close.className='tab-close';close.type='button';close.textContent='×';close.title='このPDFを閉じる';
    close.setAttribute('aria-label',file.name+'を閉じる');
    frame.className='document-frame';frame.title=file.name;frame.setAttribute('aria-hidden','true');
@@ -263,7 +316,7 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    const id='pdf-tab-'+(++serial),tab=document.createElement('button'),frame=document.createElement('iframe');
    const wrapper=document.createElement('div'),close=document.createElement('button');
    const name=project.originalPdfName||'編集中.pdf';
-   wrapper.className='tab-wrap';tab.className='tab';tab.type='button';tab.setAttribute('role','tab');tab.setAttribute('aria-selected','false');tab.textContent=name;tab.title=name;
+   wrapper.className='tab-wrap';tab.className='tab';tab.type='button';tab.setAttribute('role','tab');tab.setAttribute('aria-selected','false');tab.replaceChildren(Object.assign(document.createElement('span'),{className:'pdf-tab-name',textContent:name}));tab.title=name;tab.setAttribute('aria-label',name);
    close.className='tab-close';close.type='button';close.textContent='×';close.title='このPDFを閉じる';close.setAttribute('aria-label',name+'を閉じる');
    frame.className='document-frame';frame.title=name;frame.setAttribute('aria-hidden','true');
    const doc={id,name,tab,frame,wrapper};
@@ -317,4 +370,4 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    if(documents.some(d=>{try{return d.frame.contentWindow?.dirty===true}catch{return false}})){e.preventDefault();e.returnValue=''}
  });
 })();
-</script><script src="app-version.js?v=1.4.93"></script></body></html>
+</script><script src="app-version.js?v=1.4.94"></script></body></html>
