@@ -92,8 +92,70 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
  .tab-wrap{min-width:86px!important;max-width:155px!important}
  .tab{max-width:125px!important}
 }
+
+/* v1.4.93: legible PDF tabs on iPad and PC; preserve tab close handlers. */
+#tabs{
+ height:36px!important;
+ min-height:36px!important;
+ padding:3px 6px!important;
+ background:#d8e7ef!important;
+}
+#tabs .tab-wrap{
+ height:30px!important;
+ min-height:30px!important;
+ min-width:125px!important;
+ max-width:300px!important;
+ background:#f0f5f8!important;
+ border:1px solid #8ea9bb!important;
+ border-radius:5px!important;
+ opacity:1!important;
+ filter:none!important;
+ -webkit-filter:none!important;
+ backdrop-filter:none!important;
+}
+#tabs .tab-wrap:has(.tab[aria-selected="true"]){
+ background:#fff!important;
+ border:2px solid #186d9c!important;
+}
+#tabs .tab{
+ height:28px!important;
+ min-height:28px!important;
+ max-width:260px!important;
+ padding:3px 8px!important;
+ background:transparent!important;
+ color:#203d50!important;
+ -webkit-text-fill-color:#203d50!important;
+ font-size:13px!important;
+ line-height:20px!important;
+ font-weight:700!important;
+ letter-spacing:0!important;
+ text-shadow:none!important;
+ opacity:1!important;
+ filter:none!important;
+}
+#tabs .tab[aria-selected="true"]{
+ color:#092f49!important;
+ -webkit-text-fill-color:#092f49!important;
+ font-weight:800!important;
+}
+#tabs .tab-close{
+ height:28px!important;
+ min-height:28px!important;
+ min-width:32px!important;
+ padding:1px 6px!important;
+ color:#9e2937!important;
+ -webkit-text-fill-color:#9e2937!important;
+ font-size:19px!important;
+ font-weight:800!important;
+ opacity:1!important;
+ filter:none!important;
+}
+@media(max-width:650px){
+ #tabs .tab-wrap{min-width:105px!important;max-width:205px!important}
+ #tabs .tab{max-width:170px!important;font-size:12px!important}
+}
 </style></head><body>
-<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.92-dev ／図面ごとに編集状態を保持</small></div>
+<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.93-dev ／図面ごとに編集状態を保持</small></div>
 <div class="actions"><label class="add" for="addFiles">＋ PDFを追加<input id="addFiles" type="file" accept="application/pdf,.pdf" multiple></label></div></header>
 <nav id="tabs" role="tablist" aria-label="開いているPDF"></nav>
 <main id="workspace"><div id="empty" class="home-welcome">
@@ -255,4 +317,4 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    if(documents.some(d=>{try{return d.frame.contentWindow?.dirty===true}catch{return false}})){e.preventDefault();e.returnValue=''}
  });
 })();
-</script><script src="app-version.js?v=1.4.92"></script></body></html>
+</script><script src="app-version.js?v=1.4.93"></script></body></html>
