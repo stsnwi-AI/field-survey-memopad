@@ -102,6 +102,10 @@
         if(parentPicker){parentPicker.click();return}
       }
     }catch(err){console.warn('Parent PDF picker not accessible:',err)}
+    // In standalone editing, add a new PDF in its own tab instead of opening
+    // a picker that the existing editor intentionally rejects.
+    const another=document.getElementById('openAnotherPDF');
+    if(another&&typeof doc!=='undefined'&&doc){another.click();return}
     const fallback=document.getElementById('file');
     if(fallback)fallback.click();
   };
