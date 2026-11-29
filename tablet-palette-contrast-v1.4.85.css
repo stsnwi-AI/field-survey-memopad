@@ -55,3 +55,14 @@
 @media(max-width:1180px){
  #surveyToolDock.dock-left #tools #handwritingMemoTool{font-size:10px!important}
 }
+
+/* Override the legacy pin-active light orange rule with the common dark active state. */
+#surveyToolDock.dock-floating #tools #surveyPalettePin.active,
+#surveyToolDock.dock-left #tools #surveyPalettePin.active,
+#surveyToolDock #tools #handwritingMemoTool[aria-pressed="true"]{
+ background:#74340e!important;
+ color:#fff!important;
+ border:2px solid #ffb347!important;
+ box-shadow:0 0 0 2px #ffb347,inset 0 0 0 1px #ffffff7a!important;
+}
+#surveyToolDock #tools #handwritingMemoTool[aria-pressed="true"]{background:#0d4534!important}
