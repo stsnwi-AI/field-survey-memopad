@@ -1,0 +1,50 @@
+/* Ver.1.4.86-dev — minimal correction based on Ver.1.4.84.
+   Preserve ALL normal tool colors/layout. Modify ONLY selected states, and
+   keep the dynamically created handwriting memo accessible in iPad rail. */
+
+/* Memo is inserted after [data-tool=pen] by app.js; do not reorder tools.
+   Avoid hiding the memo on tablet/touch screen and retain its text label. */
+#surveyToolDock #tools #handwritingMemoTool,
+#surveyToolDock.dock-left #tools #handwritingMemoTool{
+ display:flex!important;
+ visibility:visible!important;
+ align-items:center!important;
+ justify-content:center!important;
+ opacity:1!important;
+ min-width:0!important;
+ width:100%!important;
+ font-size:10px!important;
+ font-weight:800!important;
+ line-height:1.1!important;
+ white-space:nowrap!important;
+}
+#surveyToolDock #tools #handwritingMemoTool svg,
+#surveyToolDock #tools #handwritingMemoTool .ui-icon{
+ display:none!important;
+}
+
+/* Selected-only: deepen the existing category color, preserve original
+   unselected backgrounds/borders/sizing and the existing orange focus ring. */
+#surveyToolDock #tools button:is(.active,[aria-pressed="true"]){
+ background:color-mix(in srgb,var(--tool-accent,#456277) 82%,#071b28)!important;
+ color:#fff!important;
+ border-color:#ee9c29!important;
+}
+/* A light icon tile on a dark selected button hides white strokes.
+   Remove the tile ONLY while selected; leave ordinary icons unchanged. */
+#surveyToolDock #tools button:is(.active,[aria-pressed="true"]) :is(svg,.ui-icon){
+ background:transparent!important;
+ color:#fff!important;
+ stroke:#fff!important;
+}
+/* SVG paths/circles in the tool icons are outlines; ensure white contrast. */
+#surveyToolDock #tools button:is(.active,[aria-pressed="true"]) svg :is(path,line,polyline,rect,circle,ellipse,polygon){
+ stroke:#fff!important;
+}
+/* Legacy active pin pale-orange rule has higher specificity and loads earlier. */
+#surveyToolDock.dock-floating #tools #surveyPalettePin.active,
+#surveyToolDock.dock-left #tools #surveyPalettePin.active{
+ background:color-mix(in srgb,var(--tool-accent,#d06024) 82%,#071b28)!important;
+ color:#fff!important;
+ border-color:#ee9c29!important;
+}
