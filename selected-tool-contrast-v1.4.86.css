@@ -48,3 +48,26 @@
  color:#fff!important;
  border-color:#ee9c29!important;
 }
+
+/* v1.4.87: match the higher-specificity legacy selector
+   #surveyToolDock #tools button[data-tool].active in ui-refinement.css.
+   Only selected state changes. */
+#surveyToolDock #tools button[data-tool].active,
+#surveyToolDock #tools button[data-tool][aria-pressed="true"] {
+  background:color-mix(in srgb,var(--tool-accent,#456277) 82%,#071b28)!important;
+  color:#ffffff!important;
+  border:2px solid #ee9c29!important;
+  box-shadow:0 0 0 2px #ee9c29,inset 0 0 0 1px #ffffff77!important;
+}
+#surveyToolDock #tools button[data-tool].active svg.ui-icon,
+#surveyToolDock #tools button[data-tool][aria-pressed="true"] svg.ui-icon,
+#surveyToolDock #tools button[data-tool].active .ui-icon,
+#surveyToolDock #tools button[data-tool][aria-pressed="true"] .ui-icon {
+  background:transparent!important;
+  color:#ffffff!important;
+  stroke:#ffffff!important;
+}
+#surveyToolDock #tools button[data-tool].active svg :is(path,line,polyline,rect,circle,ellipse,polygon),
+#surveyToolDock #tools button[data-tool][aria-pressed="true"] svg :is(path,line,polyline,rect,circle,ellipse,polygon){
+  stroke:#ffffff!important;
+}
