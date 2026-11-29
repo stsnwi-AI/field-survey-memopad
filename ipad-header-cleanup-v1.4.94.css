@@ -41,3 +41,18 @@ body>header>label.open,
 }
 /* The lower inline navigation strip must not claim space for a hidden
  * text composer. The PDF editing canvas and object handlers are unchanged. */
+
+/* Remove the obsolete inline band itself; current page controls already
+   live in #fixedPageNav. Do not delete the hidden composer or its handlers. */
+.workspace>.bar {
+ height:0!important;
+ min-height:0!important;
+ max-height:0!important;
+ padding:0!important;
+ margin:0!important;
+ border:0!important;
+ overflow:visible!important;
+ background:transparent!important;
+ position:static!important;
+}
+.workspace>.bar>div:last-child{display:none!important}
