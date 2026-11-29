@@ -1,0 +1,20 @@
+/* v1.4.93: clean, PC/iPad-consistent top toolbar.
+   Presentation only: original file picker remains in DOM for the Add PDF command.
+   Do not hide the modal for naming/saving a PDF. */
+body .workspace .file-caption,
+body .workspace #status{
+ display:none!important;
+}
+/* The adjacent +PDF action provides the PDF picker. Keep the original
+   label/input node in the DOM but remove only its redundant top-bar surface. */
+#fixedPageNav #unifiedToolbarExtras > label.open,
+body>header > label.open{
+ display:none!important;
+}
+/* Prevent the old responsive rules from restoring the redundant control. */
+@media(max-width:1180px){
+ body>header .open,
+ #fixedPageNav #unifiedToolbarExtras > label.open{
+   display:none!important;
+ }
+}
