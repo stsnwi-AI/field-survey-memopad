@@ -119,9 +119,19 @@
     const el=document.getElementById(id);
     if(el)extraCommands.append(el);
   }
-  for(const selector of ['body>header>.open','body>header>#save','body>header>#inputMethodToggle']){
+  for(const selector of ['body>header>#save','body>header>#inputMethodToggle']){
     const el=document.querySelector(selector);
     if(el)extraCommands.append(el);
+  }
+  // The legacy PDF picker is kept for app.js event handlers but is not a
+  // toolbar action. Remove the redundant visible Open button reliably:
+  // earlier CSS contains higher-specificity display:inline-flex!important.
+  const legacyOpen=document.querySelector('body>header>label.open');
+  if(legacyOpen){
+    legacyOpen.hidden=true;
+    legacyOpen.style.setProperty('display','none','important');
+    legacyOpen.setAttribute('aria-hidden','true');
+    legacyOpen.tabIndex=-1;
   }
   strip.append(extraCommands);
   // Desktop mouse panning is opt-in and must never change PDF annotations.
