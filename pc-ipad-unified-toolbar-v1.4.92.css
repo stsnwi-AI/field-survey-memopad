@@ -1,0 +1,136 @@
+/* v1.4.92: unify the PC and iPad editor toolbar.
+ * No tablet-specific two-row shell or independently branded PDF controls.
+ * The SAME DOM, handlers, commands and labels serve both devices.
+ * Narrow tablets may scroll the one-row toolbar horizontally instead of hiding actions. */
+@media (min-width:601px) and (pointer:coarse) {
+  body>header,
+  body>header.quick-toolbar-expanded{
+    display:flex!important;
+    flex-flow:row nowrap!important;
+    align-content:center!important;
+    align-items:center!important;
+    height:36px!important;
+    min-height:36px!important;
+    max-height:36px!important;
+    padding:1px 3px!important;
+    gap:3px!important;
+    overflow:visible!important;
+    position:sticky!important;
+    top:0!important;
+  }
+  body>header .brand{
+    display:flex!important;
+    order:0!important;
+    flex:0 0 auto!important;
+    width:auto!important;
+    min-width:0!important;
+    max-width:120px!important;
+    height:33px!important;
+    min-height:33px!important;
+    margin:0!important;
+  }
+  body>header .brand #quickToolbarTrigger{
+    min-width:0!important;
+    max-width:120px!important;
+    height:32px!important;
+    min-height:32px!important;
+    font-size:11px!important;
+  }
+  #fixedPageNav,
+  body>header.quick-toolbar-expanded #fixedPageNav{
+    display:flex!important;
+    order:1!important;
+    flex:1 1 auto!important;
+    width:auto!important;
+    max-width:none!important;
+    min-width:0!important;
+    height:34px!important;
+    min-height:34px!important;
+    max-height:34px!important;
+    padding:0!important;
+    margin:0!important;
+    flex-flow:row nowrap!important;
+    justify-content:flex-start!important;
+    align-items:center!important;
+    gap:2px!important;
+    overflow-x:auto!important;
+    overflow-y:hidden!important;
+    scrollbar-width:none!important;
+  }
+  #fixedPageNav .fixed-page-controls{flex:0 0 auto!important}
+  #fixedPageNav .fixed-page-controls button,
+  #fixedPageNav #desktopZoomControls button{
+    height:32px!important;
+    min-height:32px!important;
+    width:auto!important;
+    min-width:30px!important;
+    max-width:none!important;
+    padding:2px 5px!important;
+  }
+  #fixedPageNav #page{min-width:43px!important;font-size:10px!important}
+  #fixedPageNav #unifiedToolbarExtras{
+    display:none!important;
+    flex:0 0 auto!important;
+    min-height:32px!important;
+  }
+  body>header.quick-toolbar-expanded #fixedPageNav #unifiedToolbarExtras{
+    display:flex!important;
+    flex-flow:row nowrap!important;
+  }
+  #fixedPageNav #unifiedToolbarExtras > :is(#workspaceAddPDF,.open,#save,#inputMethodToggle){
+    height:32px!important;
+    min-height:32px!important;
+    max-height:32px!important;
+    width:auto!important;
+    min-width:0!important;
+    max-width:none!important;
+    padding:2px 5px!important;
+  }
+  #fixedPageNav #unifiedToolbarExtras .open::after{content:none!important}
+  #fixedPageNav #unifiedToolbarExtras :is(.open,#save) span{
+    display:inline!important;
+    font-size:11px!important;
+  }
+  #fixedPageNav #unifiedToolbarExtras #workspaceAddPDF{
+    width:auto!important;
+    min-width:55px!important;
+    padding:2px 5px!important;
+  }
+  #fixedPageNav #unifiedToolbarExtras #workspaceAddPDF::after{
+    content:"＋別PDF"!important;
+    font:700 11px system-ui,sans-serif!important;
+  }
+  #fixedPageNav #desktopZoomControls,
+  body>header.quick-toolbar-expanded #fixedPageNav #desktopZoomControls{
+    margin-left:auto!important;
+    flex:0 0 auto!important;
+  }
+  main>.workspace,body.continuous-mode main>.workspace{
+    height:calc(100dvh - 38px)!important;
+    min-height:0!important;
+  }
+  #surveyRailEdge{top:39px!important}
+}
+/* File names have the same appearance on PC and iPad (rather than a tablet
+   variant). Keep the status banner's existing compact behavior intact. */
+@media (min-width:601px){
+  body .workspace .file-caption{
+    display:block!important;
+    position:relative!important;
+    margin:0!important;
+    padding:4px 10px!important;
+    background:#eaf2f6!important;
+    border-bottom:1px solid #b4cbd8!important;
+    color:#15394c!important;
+    font:700 12px/1.35 system-ui,"Yu Gothic",sans-serif!important;
+  }
+  body .workspace .file-caption #filename{
+    display:block!important;
+    max-width:100%!important;
+    overflow-wrap:anywhere!important;
+    white-space:normal!important;
+    color:#15394c!important;
+    font-weight:750!important;
+    font-size:12px!important;
+  }
+}
