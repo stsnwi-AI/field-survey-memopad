@@ -1,0 +1,57 @@
+/* v1.4.91: tablet-specific file title and explicit toolbar actions.
+   All PDF behavior/handlers remain unchanged; original v1.4.84 layout elsewhere remains. */
+@media (min-width:601px) and (pointer:coarse) {
+  /* The earlier .workspace .file-caption rule deliberately hid the loaded
+     file name. On tablet give it a readable, compact row below navigation. */
+  body .workspace .file-caption {
+    display:block!important;
+    position:relative!important;
+    z-index:3!important;
+    margin:0!important;
+    padding:5px 12px!important;
+    background:#eaf2f6!important;
+    border-bottom:1px solid #b4cbd8!important;
+    color:#15394c!important;
+    font-size:13px!important;
+    font-weight:750!important;
+    line-height:1.4!important;
+    overflow-wrap:anywhere!important;
+    opacity:1!important;
+  }
+  body .workspace .file-caption #filename {
+    display:block!important;
+    max-width:100%!important;
+    color:#15394c!important;
+    font-size:13px!important;
+    font-weight:750!important;
+    white-space:normal!important;
+    text-overflow:clip!important;
+    overflow-wrap:anywhere!important;
+  }
+  /* Unambiguous button descriptions in the upper compact toolbar. */
+  #fixedPageNav #unifiedToolbarExtras #workspaceAddPDF {
+    font-size:0!important;
+    width:auto!important;
+    min-width:62px!important;
+    padding:2px 5px!important;
+  }
+  #fixedPageNav #unifiedToolbarExtras #workspaceAddPDF::after {
+    content:"＋別PDF"!important;
+    font:700 11px system-ui,"Yu Gothic",sans-serif!important;
+  }
+  #fixedPageNav #unifiedToolbarExtras .open {
+    width:auto!important;
+    min-width:66px!important;
+    padding:2px 4px!important;
+    gap:3px!important;
+  }
+  #fixedPageNav #unifiedToolbarExtras .open::after {
+    content:"PDF選択";
+    font:700 10px system-ui,"Yu Gothic",sans-serif!important;
+  }
+  #fixedPageNav #unifiedToolbarExtras .open .ui-icon {
+    width:16px!important;
+    height:16px!important;
+    flex:0 0 16px!important;
+  }
+}
