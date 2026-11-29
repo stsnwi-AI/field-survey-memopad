@@ -71,3 +71,29 @@
 #surveyToolDock #tools button[data-tool][aria-pressed="true"] svg :is(path,line,polyline,rect,circle,ellipse,polygon){
   stroke:#ffffff!important;
 }
+
+/* v1.4.88: exceptions for the two controls reported unchanged on iPad.
+   Lasso's original pale-blue active selector and instruction-stamp menu
+   use custom state selectors. Keep every unselected state as v1.4.84. */
+#surveyToolDock.dock-left #tools #lassoSelectTool[aria-pressed="true"],
+#surveyToolDock.dock-floating #tools #lassoSelectTool[aria-pressed="true"],
+#surveyToolDock #tools #lassoSelectTool.active {
+  background:#4b217f!important;
+  color:#fff!important;
+  border:2px solid #ee9c29!important;
+  box-shadow:0 0 0 2px #ee9c29,inset 0 0 0 1px #ffffff77!important;
+}
+#surveyToolDock #tools #instructionPinPalette:is(.active,.menu-open,[aria-pressed="true"]) {
+  background:#612a73!important;
+  color:#fff!important;
+  border:2px solid #ee9c29!important;
+  box-shadow:0 0 0 2px #ee9c29,inset 0 0 0 1px #ffffff77!important;
+}
+#surveyToolDock #tools :is(#lassoSelectTool[aria-pressed="true"],#instructionPinPalette.active,#instructionPinPalette.menu-open,#instructionPinPalette[aria-pressed="true"]) svg.ui-icon {
+  background:transparent!important;
+  color:#fff!important;
+  stroke:#fff!important;
+}
+#surveyToolDock #tools :is(#lassoSelectTool[aria-pressed="true"],#instructionPinPalette.active,#instructionPinPalette.menu-open,#instructionPinPalette[aria-pressed="true"]) svg :is(path,line,polyline,rect,circle,ellipse,polygon) {
+  stroke:#fff!important;
+}
