@@ -40,12 +40,12 @@
   function syncZoom(){
     const value=Number(zoom.value)||1;
     percentage.textContent=Math.round(value*100)+'%';
-    minus.disabled=value<=.25;plus.disabled=value>=3;
+    minus.disabled=value<=.25;plus.disabled=value>=5;
   }
   function changeZoom(delta){
     if(!doc||rendering||pageBusy)return;
     const current=Number(zoom.value)||1;
-    const next=Math.min(3,Math.max(.25,Math.round((current+delta)*100)/100));
+    const next=Math.min(5,Math.max(.25,Math.round((current+delta)*100)/100));
     if(next===current)return;
     if(typeof window.setPDFZoom==='function')window.setPDFZoom(next);
     else {
