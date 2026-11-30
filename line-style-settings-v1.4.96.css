@@ -1,0 +1,25 @@
+/* Ver.1.4.96-dev: line style is now next to line width in the original edit panel.
+   Only presentational changes. Keep original editing controls and layout. */
+#editLineRow .line-style-setting{
+ display:inline-flex!important;
+ align-items:center!important;
+ gap:6px!important;
+ min-width:0!important;
+ font-size:12px!important;
+ font-weight:700!important;
+ color:#183e51!important;
+ white-space:nowrap!important;
+}
+#editLineRow .line-style-setting select{
+ display:inline-block!important;
+ min-width:96px!important;
+ min-height:36px!important;
+ height:36px!important;
+ padding:4px 7px!important;
+ border:1px solid #8cabbc!important;
+ border-radius:5px!important;
+ background:#fff!important;
+ color:#17364b!important;
+ font-size:13px!important;
+ font-weight:700!important;
+}
