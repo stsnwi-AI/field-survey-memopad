@@ -499,7 +499,7 @@ $('save').onclick=()=>saveDocument(false);
 $('sample').onclick=async()=>{const p=await PDFLib.PDFDocument.create();for(let i=0;i<2;i++){const s=p.addPage([595,842]);s.drawText('PDF WORKSPACE / SAMPLE '+(i+1),{x:45,y:780,size:20,color:PDFLib.rgb(.15,.4,.3)});s.drawText('Try text, highlight, shapes and images.',{x:45,y:740,size:12});for(let y=660;y>150;y-=65)s.drawRectangle({x:45,y,width:505,height:45,borderColor:PDFLib.rgb(.8,.85,.82),borderWidth:1});s.drawText('Your original PDF stays unchanged.',{x:45,y:80,size:12})}await load(await p.save(),'サンプル.pdf')};
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 
-function syncEditor(){if(start)return;const o=list()[selected];$('editor').hidden=!o;if(!o)return;$('editTextRow').hidden=o.type!=='text'||selectionIndices().length!==1;const text=selectedObjects().find(o=>o.type==='text');if(text)syncSelectedTextControls(text);$('editLineRow').hidden=!selectedObjects().some(o=>['pen','rect','ellipse','arrow'].includes(o.type));$('editText').value=o.text||'';if(o.type!=='image'){currentColor=o.color;updatePalette()}const line=selectedObjects().find(o=>['pen','rect','ellipse','arrow'].includes(o.type))||o;$('lineWidth').value=String(line.lineWidth??(line.type==='pen'?3:2));$('lineWidthUp').disabled=Number($('lineWidth').value)>=10;$('lineWidthDown').disabled=Number($('lineWidth').value)<=0;say('')}
+function syncEditor(){if(start)return;const o=list()[selected];$('editor').hidden=!o;if(!o)return;$('editTextRow').hidden=o.type!=='text'||selectionIndices().length!==1;const text=selectedObjects().find(o=>o.type==='text');if(text)syncSelectedTextControls(text);$('editLineRow').hidden=!selectedObjects().some(o=>['pen','rect','ellipse','arrow'].includes(o.type));$('editText').value=o.text||'';if(o.type!=='image'){currentColor=o.color;updatePalette()}const line=selectedObjects().find(o=>['pen','rect','ellipse','arrow'].includes(o.type))||o;$('lineWidth').value=String(line.lineWidth??(line.type==='pen'?3:2));const lineObjects=selectedObjects().filter(o=>['pen','rect','ellipse','arrow'].includes(o.type));const commonLineStyle=lineObjects.length&&lineObjects.every(o=>(o.lineStyle||'solid')===(lineObjects[0].lineStyle||'solid'))?(lineObjects[0].lineStyle||'solid'):'';$('selectedLineStyle').value=commonLineStyle;$('lineWidthUp').disabled=Number($('lineWidth').value)>=10;$('lineWidthDown').disabled=Number($('lineWidth').value)<=0;say('')}
 function updateSelectedText(){if(pageBusy||rendering)return;const o=list()[selected];if(!o||o.type!=='text'||selectionIndices().length!==1||o.text===$('editText').value)return;snapshot();o.text=$('editText').value;draw();say('文字の変更を反映しました。')}
 $('editText').addEventListener('input',e=>{if(!e.isComposing)updateSelectedText()});
 $('editText').addEventListener('compositionend',updateSelectedText);
@@ -514,6 +514,15 @@ $('lineWidth').addEventListener('change',e=>{
  const markerSelected=selectedObjects().some(o=>o.type==='pen'&&o.markerStroke===true);
  editSelectedWhere(o=>['pen','rect','ellipse','arrow'].includes(o.type)&&o.lineWidth!==v,o=>o.lineWidth=v);
  if(markerSelected&&v>=.5)setMarkerWidth(v);
+ syncEditor();
+});
+// v1.4.96: Line style in the existing edit settings. Reuse the same
+// editable lineStyle field as the other line/fill controls; no new save schema.
+$('selectedLineStyle').addEventListener('change',e=>{
+ const style=e.target.value;
+ if(!['solid','dashed','dotted'].includes(style)){syncEditor();return}
+ if(pageBusy||rendering||start||working){syncEditor();return}
+ editSelectedWhere(o=>['pen','rect','ellipse','arrow'].includes(o.type)&&(o.lineStyle||'solid')!==style,o=>o.lineStyle=style);
  syncEditor();
 });
 function stepLineWidth(delta){if(rendering||pageBusy)return;const o=selectedObjects().find(o=>['pen','rect','ellipse','arrow'].includes(o.type));if(!o)return;const current=o.lineWidth??(o.type==='pen'?3:2);const value=Math.max(0,Math.min(10,Math.round((current+delta)*2)/2));if(value===current)return;$('lineWidth').value=String(value);$('lineWidth').dispatchEvent(new Event('change'))}
