@@ -208,7 +208,7 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
  -webkit-text-fill-color:#922132!important;
 }
 </style></head><body>
-<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.95-dev ／図面ごとに編集状態を保持</small></div>
+<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.96-dev ／図面ごとに編集状態を保持</small></div>
 <div class="actions"><label class="add" for="addFiles">＋ PDFを追加<input id="addFiles" type="file" accept="application/pdf,.pdf" multiple></label></div></header>
 <nav id="tabs" role="tablist" aria-label="開いているPDF"></nav>
 <main id="workspace"><div id="empty" class="home-welcome">
@@ -370,4 +370,4 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    if(documents.some(d=>{try{return d.frame.contentWindow?.dirty===true}catch{return false}})){e.preventDefault();e.returnValue=''}
  });
 })();
-</script><script src="app-version.js?v=1.4.95"></script></body></html>
+</script><script src="app-version.js?v=1.4.96"></script></body></html>
