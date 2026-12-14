@@ -43,10 +43,10 @@ const originalTouchHandlers={down:canvas.onpointerdown,move:canvas.onpointermove
 window.fieldStylusMode=false; // Default to manual finger operation until a pen is detected or selected.
 const touchPointers=new Map();let gesture=null,touchCheckpoint=null,touchConsumed=false,selectionTouchStart=null;
 function restoreTouchCheckpoint(){if(touchCheckpoint){items=touchCheckpoint.items;history.length=touchCheckpoint.historyLength;redoStack=touchCheckpoint.redo;dirty=touchCheckpoint.dirty;selectIndices(touchCheckpoint.indices);touchCheckpoint=null}working=start=dragHandle=dragGroup=null;draw()}
-function beginPinch(){const ps=[...touchPointers.values()];if(ps.length<2)return;restoreTouchCheckpoint();const center={x:(ps[0].x+ps[1].x)/2,y:(ps[0].y+ps[1].y)/2};const paper=canvas.getBoundingClientRect();gesture={distance:Math.max(1,Math.hypot(ps[1].x-ps[0].x,ps[1].y-ps[0].y)),scale,center,anchorX:(center.x-paper.left)/scale,anchorY:(center.y-paper.top)/scale};touchConsumed=true}
+function beginPinch(){const ps=[...touchPointers.values()];if(ps.length<2)return;restoreTouchCheckpoint();const center={x:(ps[0].x+ps[1].x)/2,y:(ps[0].y+ps[1].y)/2};const paper=canvas.getBoundingClientRect();gesture={origin:center,distance:Math.max(1,Math.hypot(ps[1].x-ps[0].x,ps[1].y-ps[0].y)),scale,center,anchorX:(center.x-paper.left)/scale,anchorY:(center.y-paper.top)/scale};touchConsumed=true}
 let queuedZoom=null,zoomLoopRunning=false;
 async function requestTouchZoom(z,anchor){queuedZoom={z,anchor};if(zoomLoopRunning)return;zoomLoopRunning=true;try{while(queuedZoom){const req=queuedZoom;queuedZoom=null;if(pageBusy)continue;if(rendering){queuedZoom=req;await new Promise(r=>setTimeout(r,20));continue}if(Math.abs(req.z-scale)>.0005){
- window.mobileFitMode=false;window.setPDFZoom(req.z);await render();
+ window.mobileFitMode=false;window.setPDFZoom(req.z);await render();window.resizeTouchPages?.();
 }
 if(req.anchor){const paper=canvas.getBoundingClientRect();mobileWorkspace.scrollLeft+=paper.left+req.anchor.anchorX*scale-req.anchor.center.x;mobileWorkspace.scrollTop+=paper.top+req.anchor.anchorY*scale-req.anchor.center.y}}}catch(e){say('表示倍率を変更できませんでした：'+e.message)}finally{zoomLoopRunning=false}}
 // Edge gestures: vertical up / horizontal left advances, down / right goes back.
@@ -82,7 +82,13 @@ function edgeSwipeStart(x,y){
  return {x,y,left:mobileWorkspace.scrollLeft,top:mobileWorkspace.scrollTop,
    startNearLeft:x<=r.left+56,startNearRight:x>=r.right-56};
 }
-canvas.onpointerdown=e=>{if(e.pointerType!=='touch'){if(e.pointerType==='pen'&&window.fieldStylusMode&&touchMode!=='edit')setTouchMode('edit',false);return originalTouchHandlers.down(e)}if(!doc||pageBusy||pendingTouchDelete)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);touchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touchPointers.size>=2){beginPinch();return}if(rendering){touchConsumed=true;return}touchConsumed=false;gesture=null;// In selection mode, drag ONLY an already-selected object to edit it.
+canvas.onpointerdown=e=>{if(e.pointerType!=='touch'){if(e.pointerType==='pen'&&window.fieldStylusMode&&touchMode!=='edit')setTouchMode('edit',false);return originalTouchHandlers.down(e)}if(!doc||pageBusy||pendingTouchDelete)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);touchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touchPointers.size>=2){beginPinch();return}if(rendering){
+ // A fresh drag during a slow redraw must not be discarded or edit the PDF.
+ const r=canvas.getBoundingClientRect();
+ gesture={distance:1,follow:true,scale,target:queuedZoom?.z??Number($('zoom').value),
+ center:{x:e.clientX,y:e.clientY},anchorX:(e.clientX-r.left)/scale,anchorY:(e.clientY-r.top)/scale};
+ touchConsumed=true;return
+}touchConsumed=false;gesture=null;// In selection mode, drag ONLY an already-selected object to edit it.
  // Any other one-finger drag pans the drawing (including object backgrounds).
  // A single stationary tap selects an object and arms its edit mode.
  const hitAtDown=topAnnotationAt(point(e));
@@ -107,9 +113,21 @@ function flushPinch(){
  const [a,b]=touchPointers.values();
  g.center={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
  const d=Math.hypot(a.x-b.x,a.y-b.y);
- const threshold=g.zooming?2:Math.max(8,g.distance*.035);
- if(Math.abs(d-(g.lastDistance??g.distance))>=threshold){
-   g.zooming=true;g.lastDistance=d;
+ // Measure translation and spread from the last accepted position.
+ // Ignore accumulated drift while translating. A deliberate spread unlocks zoom.
+ const origin=g.origin;
+ const travel=Math.hypot(g.center.x-origin.x,g.center.y-origin.y);
+ const spread=Math.abs(d-(g.lastDistance??g.distance));
+ const tolerance=g.panning?18:10;
+ if(travel>=4 && travel*1.6>=spread){
+   g.panning=true;
+   g.origin=g.center;g.lastDistance=d;
+ }else if(spread>=tolerance && spread>travel*1.6){
+   if(g.panning){
+     g.scale=g.target??g.scale;
+     g.distance=Math.max(1,g.lastDistance);
+   }
+   g.panning=false;g.origin=g.center;g.lastDistance=d;
    g.target=Math.round(Math.min(5,Math.max(.15,g.scale*d/g.distance))*1000)/1000;
  }
  requestTouchZoom(g.target??g.scale,g);
@@ -183,6 +201,10 @@ function endTouch(e,cancelled){if(e.pointerType!=='touch')return (cancelled?orig
  if(selectionTouchStart?.id===e.pointerId)selectionTouchStart=null;if(!touchPointers.size){touchCheckpoint=null;touchConsumed=false;gesture=null}else touchConsumed=true;window.updateTouchSelection();
  if(turnPage){const control=document.getElementById(turnPage>0?'next':'prev');queueMicrotask(()=>{if(control&&!control.disabled)control.click()})}
 }
+window.fieldTouchActive=()=>touchPointers.size>0||zoomLoopRunning;
+canvas.addEventListener('lostpointercapture',e=>{
+ if(touchPointers.has(e.pointerId))endTouch(e,true);
+});
 canvas.onpointerup=e=>endTouch(e,false);canvas.onpointercancel=e=>endTouch(e,true);
 // The PDF page may occupy less than the scroll viewport. A finger starting
 // on the surrounding workspace (outside the overlay canvas) must also
