@@ -3,8 +3,8 @@
 (() => {
   'use strict';
   const version=Object.freeze({
-    number:'1.4.105',
-    label:'Ver.1.4.105',
+    number:'1.4.107',
+    label:'Ver.1.4.107',
     date:'2026-12-14'
   });
   globalThis.FIELD_SURVEY_APP_VERSION=version;
