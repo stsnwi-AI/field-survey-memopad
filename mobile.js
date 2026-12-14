@@ -45,7 +45,10 @@ const touchPointers=new Map();let gesture=null,touchCheckpoint=null,touchConsume
 function restoreTouchCheckpoint(){if(touchCheckpoint){items=touchCheckpoint.items;history.length=touchCheckpoint.historyLength;redoStack=touchCheckpoint.redo;dirty=touchCheckpoint.dirty;selectIndices(touchCheckpoint.indices);touchCheckpoint=null}working=start=dragHandle=dragGroup=null;draw()}
 function beginPinch(){const ps=[...touchPointers.values()];if(ps.length<2)return;restoreTouchCheckpoint();const center={x:(ps[0].x+ps[1].x)/2,y:(ps[0].y+ps[1].y)/2};const paper=canvas.getBoundingClientRect();gesture={distance:Math.max(1,Math.hypot(ps[1].x-ps[0].x,ps[1].y-ps[0].y)),scale,center,anchorX:(center.x-paper.left)/scale,anchorY:(center.y-paper.top)/scale};touchConsumed=true}
 let queuedZoom=null,zoomLoopRunning=false;
-async function requestTouchZoom(z,anchor){queuedZoom={z,anchor};if(zoomLoopRunning)return;zoomLoopRunning=true;try{while(queuedZoom){const req=queuedZoom;queuedZoom=null;if(pageBusy)continue;if(rendering){queuedZoom=req;await new Promise(r=>setTimeout(r,20));continue}window.mobileFitMode=false;window.setPDFZoom(req.z);await render();if(req.anchor){const paper=canvas.getBoundingClientRect();mobileWorkspace.scrollLeft+=paper.left+req.anchor.anchorX*scale-req.anchor.center.x;mobileWorkspace.scrollTop+=paper.top+req.anchor.anchorY*scale-req.anchor.center.y}}}catch(e){say('表示倍率を変更できませんでした：'+e.message)}finally{zoomLoopRunning=false}}
+async function requestTouchZoom(z,anchor){queuedZoom={z,anchor};if(zoomLoopRunning)return;zoomLoopRunning=true;try{while(queuedZoom){const req=queuedZoom;queuedZoom=null;if(pageBusy)continue;if(rendering){queuedZoom=req;await new Promise(r=>setTimeout(r,20));continue}if(Math.abs(req.z-scale)>.0005){
+ window.mobileFitMode=false;window.setPDFZoom(req.z);await render();
+}
+if(req.anchor){const paper=canvas.getBoundingClientRect();mobileWorkspace.scrollLeft+=paper.left+req.anchor.anchorX*scale-req.anchor.center.x;mobileWorkspace.scrollTop+=paper.top+req.anchor.anchorY*scale-req.anchor.center.y}}}catch(e){say('表示倍率を変更できませんでした：'+e.message)}finally{zoomLoopRunning=false}}
 // Edge gestures: vertical up / horizontal left advances, down / right goes back.
 // Diagonal gestures qualify when they actually overscroll an outer edge.
 // Central drawing gestures stay panning; only browsing mode enters this route.
@@ -95,7 +98,39 @@ canvas.onpointerdown=e=>{if(e.pointerType!=='touch'){if(e.pointerType==='pen'&&w
    gesture={pan:true,...edgeSwipeStart(e.clientX,e.clientY)};return
  }
  selectionTouchStart=tool==='select'?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;const at=point(e);if(tool!=='select'&&tool!=='pen'&&tool!=='highlight'&&list().some(o=>hitAnnotation(o,at)))setTool('select',false);touchCheckpoint={items:JSON.parse(JSON.stringify(items)),historyLength:history.length,redo:redoStack.slice(),dirty,selected,indices:selectionIndices()};originalTouchHandlers.down(e)};
-canvas.onpointermove=e=>{if(e.pointerType!=='touch')return originalTouchHandlers.move(e);if(!touchPointers.has(e.pointerId))return;e.preventDefault();touchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touchPointers.size>=2&&gesture?.distance){const ps=[...touchPointers.values()],distance=Math.hypot(ps[1].x-ps[0].x,ps[1].y-ps[0].y);requestTouchZoom(gesture.scale*distance/gesture.distance,gesture);return}if(touchConsumed)return;if(gesture?.pan){mobileWorkspace.scrollLeft=gesture.left+gesture.x-e.clientX;mobileWorkspace.scrollTop=gesture.top+gesture.y-e.clientY;return}originalTouchHandlers.move(e)};
+// Sample both pointer positions together so parallel movement preserves scale.
+let pinchFrame=0;
+function flushPinch(){
+ cancelAnimationFrame(pinchFrame);pinchFrame=0;
+ const g=gesture;
+ if(!g?.distance||touchPointers.size<2)return;
+ const [a,b]=touchPointers.values();
+ g.center={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+ const d=Math.hypot(a.x-b.x,a.y-b.y);
+ const threshold=g.zooming?2:Math.max(8,g.distance*.035);
+ if(Math.abs(d-(g.lastDistance??g.distance))>=threshold){
+   g.zooming=true;g.lastDistance=d;
+   g.target=Math.round(Math.min(5,Math.max(.15,g.scale*d/g.distance))*1000)/1000;
+ }
+ requestTouchZoom(g.target??g.scale,g);
+}
+canvas.onpointermove=e=>{
+ if(e.pointerType!=='touch')return originalTouchHandlers.move(e);
+ if(!touchPointers.has(e.pointerId))return;
+ e.preventDefault();
+ const prev=touchPointers.get(e.pointerId);
+ touchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(gesture?.distance){
+   if(touchPointers.size>=2){
+     if(!pinchFrame)pinchFrame=requestAnimationFrame(flushPinch);
+   }else if(gesture.follow){
+     gesture.center.x+=e.clientX-prev.x;
+     gesture.center.y+=e.clientY-prev.y;
+     requestTouchZoom(gesture.target??gesture.scale,gesture);
+   }
+   return;
+ }
+ if(touchConsumed)return;if(gesture?.pan){mobileWorkspace.scrollLeft=gesture.left+gesture.x-e.clientX;mobileWorkspace.scrollTop=gesture.top+gesture.y-e.clientY;return}originalTouchHandlers.move(e)};
 function endTouch(e,cancelled){if(e.pointerType!=='touch')return (cancelled?originalTouchHandlers.cancel:originalTouchHandlers.up)(e);if(!touchPointers.has(e.pointerId))return;e.preventDefault();if(cancelled)restoreTouchCheckpoint();
  else if(!cancelled&&!touchConsumed&&gesture?.pan){
    // A stationary tap selects the object under this finger, while a drag pans
@@ -139,7 +174,13 @@ function endTouch(e,cancelled){if(e.pointerType!=='touch')return (cancelled?orig
    if(turnPage>0&&page>=doc.numPages)turnPage=0;
    if(turnPage<0&&page<=1)turnPage=0;
  }
- touchPointers.delete(e.pointerId);if(selectionTouchStart?.id===e.pointerId)selectionTouchStart=null;if(!touchPointers.size){touchCheckpoint=null;touchConsumed=false;gesture=null}else touchConsumed=true;window.updateTouchSelection();
+ if(pinchFrame)flushPinch();
+ touchPointers.delete(e.pointerId);
+ if(gesture?.distance){
+   if(touchPointers.size===1)gesture.follow=!cancelled;
+   else if(touchPointers.size===2)beginPinch();
+ }
+ if(selectionTouchStart?.id===e.pointerId)selectionTouchStart=null;if(!touchPointers.size){touchCheckpoint=null;touchConsumed=false;gesture=null}else touchConsumed=true;window.updateTouchSelection();
  if(turnPage){const control=document.getElementById(turnPage>0?'next':'prev');queueMicrotask(()=>{if(control&&!control.disabled)control.click()})}
 }
 canvas.onpointerup=e=>endTouch(e,false);canvas.onpointercancel=e=>endTouch(e,true);
