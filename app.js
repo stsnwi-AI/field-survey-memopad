@@ -243,12 +243,30 @@ async function surveyStage(message){
 async function load(data,name){
  if(window.__surveyPdfLoading)return false;
  const reuse={};
+ const emptyAtStart=!doc;
+ async function firstRender(){
+   try{await render()}catch(error){
+     if(emptyAtStart){
+       const failed=sources;
+       sources=[];pageEntries=[];items={};doc=bytes=undefined;
+       page=1;selected=-1;history=[];redoStack=[];dirty=false;pageChecks.clear();
+       $('filename').textContent=oldName;
+       $('save').disabled=true;$('newTabStart').hidden=oldStart;
+       $('paper').style.display=oldPaper;$('empty').style.display=oldEmpty;
+       for(const id of ['base','overlay'])$(id).width=0;
+       for(const source of failed)Promise.resolve().then(()=>source.doc.destroy()).catch(()=>{});
+     }
+     throw error;
+   }
+ }
+ const oldName=$('filename').textContent,oldStart=$('newTabStart').hidden;
+ const oldEmpty=$('empty').style?.display,oldPaper=$('paper').style?.display;
  document.body.classList.add('openingPDF');
  window.__surveyPdfLoading=true;window.invalidateMobileShare?.();say('PDFを読み込んでいます…');try{await surveyStage('1/3　図面と編集情報を確認中…');
  const original=new Uint8Array(data).slice();
  const embedded=await extractEmbeddedProject(original,reuse);
  await surveyStage(embedded?'2/3　書き込みを復元中…':'2/3　図面を表示中…');
- if(embedded){await restoreProject(embedded);$('filename').textContent=name;await surveyStage('3/3　写真とメモを確認中…');await window.surveyPDFLoaded?.(embedded);const total=Object.values(items).reduce((n,a)=>n+a.length,0);say('再編集データを復元：全体'+total+'件。このページ'+list().length+'件。編集できるページを確認してください。');return true}const next=reuse.doc||await pdfjsLib.getDocument({data:original.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;sources=[{bytes:original,doc:next}];reuse.doc=null;pageEntries=Array.from({length:next.numPages},(_,i)=>({id:newPageId(),source:0,index:i+1,rotation:0}));doc=pageFacade();bytes=original;pageChecks.clear();page=1;items={};history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=name;$('save').disabled=false;$('newTabStart').hidden=true;await render();if(!$('pagePanel').hidden)await refreshPageGrid();await surveyStage('3/3　写真とメモを確認中…');await window.surveyPDFLoaded?.(null);say('再編集データが見つかりません。PDFに焼き付いた以前の文字・線は個別に選択できません。');return true}catch(e){console.error('Editable PDF load failed:',e);say('PDFの読込・再編集情報の復元に失敗しました：'+e.message+'。元のファイルは変更していません。');return false}finally{
+ if(embedded){await restoreProject(embedded,firstRender);$('filename').textContent=name;await surveyStage('3/3　写真とメモを確認中…');await window.surveyPDFLoaded?.(embedded);const total=Object.values(items).reduce((n,a)=>n+a.length,0);say('再編集データを復元：全体'+total+'件。このページ'+list().length+'件。編集できるページを確認してください。');return true}const next=reuse.doc||await pdfjsLib.getDocument({data:original.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;sources=[{bytes:original,doc:next}];reuse.doc=null;pageEntries=Array.from({length:next.numPages},(_,i)=>({id:newPageId(),source:0,index:i+1,rotation:0}));doc=pageFacade();bytes=original;pageChecks.clear();page=1;items={};history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=name;$('save').disabled=false;$('newTabStart').hidden=true;await firstRender();if(!$('pagePanel').hidden)await refreshPageGrid();await surveyStage('3/3　写真とメモを確認中…');await window.surveyPDFLoaded?.(null);say('再編集データが見つかりません。PDFに焼き付いた以前の文字・線は個別に選択できません。');return true}catch(e){console.error('Editable PDF load failed:',e);say('PDFの読込・再編集情報の復元に失敗しました：'+e.message+'。元のファイルは変更していません。');return false}finally{
  window.__surveyPdfLoading=false;
  document.body.classList.remove('openingPDF');
  document.getElementById('surveyProgress').textContent='';
@@ -799,7 +817,7 @@ async function extractEmbeddedProject(data,reuse){
   if(pdfjsError)throw Error('添付情報の取得に失敗しました：'+pdfjsError.message);
   return null;
 }
-async function restoreProject(project){if(project?.format!=='kantan-pdf-project'||![1,2].includes(project.schemaVersion))throw Error('未対応の編集情報です');const raws=project.schemaVersion===2?project.sourcePDFs.map(base64ToBytes):[base64ToBytes(project.originalPdfBase64)];if(!raws.length||raws.length>100)throw Error('元PDFの数が不正です');const staged=[];for(const b of raws)staged.push(await prepareSource(b));const entries=project.schemaVersion===2?project.pageEntries:Array.from({length:staged[0].doc.numPages},(_,i)=>({id:String(i+1),source:0,index:i+1,rotation:0}));if(!Array.isArray(entries)||!entries.length||entries.length>2000||entries.some(e=>!e||!Number.isInteger(e.source)||!staged[e.source]||!Number.isInteger(e.index)||e.index<1||e.index>staged[e.source].doc.numPages||typeof e.id!=='string'||!Number.isFinite(e.rotation)))throw Error('ページ構成が不正です');const annotations=project.annotationsByPage;if(!annotations||typeof annotations!=='object'||Array.isArray(annotations)||Object.values(annotations).some(v=>!Array.isArray(v)||v.some(o=>!validClipboardObject(o))))throw Error('編集オブジェクトが不正です');sources=staged;pageEntries=entries;items=annotations;doc=pageFacade();bytes=raws[0];page=Math.min(Math.max(1,Number(project.currentPage)||1),entries.length);pageChecks.clear();history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=project.originalPdfName||'編集済み.pdf';$('save').disabled=false;$('newTabStart').hidden=true;if(Number.isFinite(project.zoom)&&project.zoom>=.15&&project.zoom<=5){window.setPDFZoom?.(project.zoom);if([...$('zoom').options].some(o=>o.value===String(project.zoom)))$('zoom').value=String(project.zoom)};await render();if(!$('pagePanel').hidden)await refreshPageGrid()}
+async function restoreProject(project,renderInitial=render){if(project?.format!=='kantan-pdf-project'||![1,2].includes(project.schemaVersion))throw Error('未対応の編集情報です');const raws=project.schemaVersion===2?project.sourcePDFs.map(base64ToBytes):[base64ToBytes(project.originalPdfBase64)];if(!raws.length||raws.length>100)throw Error('元PDFの数が不正です');const staged=[];for(const b of raws)staged.push(await prepareSource(b));const entries=project.schemaVersion===2?project.pageEntries:Array.from({length:staged[0].doc.numPages},(_,i)=>({id:String(i+1),source:0,index:i+1,rotation:0}));if(!Array.isArray(entries)||!entries.length||entries.length>2000||entries.some(e=>!e||!Number.isInteger(e.source)||!staged[e.source]||!Number.isInteger(e.index)||e.index<1||e.index>staged[e.source].doc.numPages||typeof e.id!=='string'||!Number.isFinite(e.rotation)))throw Error('ページ構成が不正です');const annotations=project.annotationsByPage;if(!annotations||typeof annotations!=='object'||Array.isArray(annotations)||Object.values(annotations).some(v=>!Array.isArray(v)||v.some(o=>!validClipboardObject(o))))throw Error('編集オブジェクトが不正です');sources=staged;pageEntries=entries;items=annotations;doc=pageFacade();bytes=raws[0];page=Math.min(Math.max(1,Number(project.currentPage)||1),entries.length);pageChecks.clear();history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=project.originalPdfName||'編集済み.pdf';$('save').disabled=false;$('newTabStart').hidden=true;if(Number.isFinite(project.zoom)&&project.zoom>=.15&&project.zoom<=5){window.setPDFZoom?.(project.zoom);if([...$('zoom').options].some(o=>o.value===String(project.zoom)))$('zoom').value=String(project.zoom)};await renderInitial();if(!$('pagePanel').hidden)await refreshPageGrid()}
 // In-progress PDF handoff into the multi-tab workspace, entirely local to
 // this browser origin. No PDF is sent to a server and the source stays open.
 window.exportWorkspaceProject=function(){
