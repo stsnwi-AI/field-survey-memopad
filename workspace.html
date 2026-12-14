@@ -207,8 +207,16 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
  color:#922132!important;
  -webkit-text-fill-color:#922132!important;
 }
-</style></head><body>
-<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.96-dev ／図面ごとに編集状態を保持</small></div>
+</style></head><style>
+body .tab-wrap:has(.tab[aria-selected=true]){border-radius:9px 9px 0 0!important;box-shadow:inset 0 -3px #22aa96!important;background:#e0f6f1!important}
+body .tab-wrap .tab[aria-selected=true]{background:transparent!important;color:#074f51!important;font-weight:700!important}
+body .tab-wrap .tab:focus-visible{outline:2px solid #e28a19!important;outline-offset:-2px}
+body .tab-wrap .tab[data-state=busy]::before{content:"読込中 ";font-size:11px}
+body .tab-wrap .tab[data-state=error]::before{content:"失敗 ";color:#ac3027;font-weight:bold}
+body .tab-wrap .tab[data-state=busy][data-progress]::before{content:attr(data-progress) " ";font-variant-numeric:tabular-nums}
+body .tab-wrap .tab[data-state=busy][data-slow]::before{content:"処理中 ";color:#874300;background:#fff1cb;border-radius:4px;padding:1px 3px;margin-right:3px}
+</style><body>
+<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.104 ／図面ごとに編集状態を保持</small></div>
 <div class="actions"><label class="add" for="addFiles">＋ PDFを追加<input id="addFiles" type="file" accept="application/pdf,.pdf" multiple></label></div></header>
 <nav id="tabs" role="tablist" aria-label="開いているPDF"></nav>
 <main id="workspace"><div id="empty" class="home-welcome">
@@ -245,7 +253,7 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    status.textContent=message;
    // Normal tab/restore notifications are internal, not a permanent bottom banner.
    // Preserve actionable warnings and errors for the user.
-   status.hidden=!/(失敗|エラー|開けません|できません|確認できません|無効|不正|タイムアウト|必要です)/.test(message);
+   status.hidden=!/(失敗|エラー|開けません|できません|確認できません|無効|不正|タイムアウト|必要です|時間がかかっています)/.test(message);
  }
  function activate(id){
    const doc=documents.find(d=>d.id===id);
@@ -253,6 +261,9 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    activeId=id;
    for(const d of documents){d.frame.classList.toggle('active',d.id===id);d.tab.setAttribute('aria-selected',String(d.id===id));d.frame.setAttribute('aria-hidden',String(d.id!==id))}
    doc.tab.scrollIntoView({block:'nearest',inline:'nearest'});
+   if(doc.tab.dataset.slow)return setStatus(slowNotice);
+   if(doc.tab.dataset.state==='busy')return setStatus(doc.name+' を読み込み中…');
+   if(doc.tab.dataset.state==='error')return setStatus(doc.tab.title);
    setStatus(doc.name+' を表示中。別タブへ切り替えても編集内容は保持されます。');
  }
  function closePDF(id){
@@ -265,7 +276,7 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
     (unsaved?'このタブには未保存の編集がある可能性があります。':'このPDFの保存状態を確認してください。')+
     '保存していない書き込み・写真・コメントは失われます。必要ならキャンセルして「編集済みPDFを保存」を押してください。元のPDFは削除されません。';
    if(!confirm(question))return;
-   documents.splice(index,1);
+   d.cancelOpen?.();documents.splice(index,1);
    d.frame.remove();d.wrapper.remove();
    if(id===activeId){
      activeId=null;
@@ -274,7 +285,34 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    }
    if(!documents.length){empty.hidden=false;setStatus('すべてのPDFタブを閉じました。必要なファイルを追加してください。')}
  }
- async function appendPDF(file){
+function readSurveyBytes(file,onProgress,owner){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  let timer,finished=false,loaded=0;
+  function finish(error){
+   if(finished)return;
+   finished=true;clearTimeout(timer);
+   if(owner)owner.stopRead=null;
+   if(error)reject(error);else resolve(reader.result)
+  }
+  function stop(){
+   finish(new Error('ファイルの取得が停止しました。もう一度選択してください。'));
+   if(reader.readyState===1)reader.abort()
+  }
+  function arm(){clearTimeout(timer);timer=setTimeout(stop,60000)}
+  if(owner)owner.stopRead=stop;
+  reader.onprogress=e=>{
+   if(finished||e.loaded<=loaded)return;
+   loaded=e.loaded;arm();
+   if(e.lengthComputable&&e.total>0)onProgress(Math.floor(100*loaded/e.total))
+  };
+  reader.onload=()=>finish();
+  reader.onerror=reader.onabort=()=>finish(new Error('ファイルを読み込めません。もう一度選択してください。'));
+  arm();
+  try{reader.readAsArrayBuffer(file)}catch(e){finish(e)}
+ })
+}
+ async function appendPDF(file,revision){
    if(!file||!(/\.pdf$/i.test(file.name)||file.type==='application/pdf')){setStatus('PDFファイルを選択してください');return}
    const id='pdf-tab-'+(++serial),tab=document.createElement('button'),frame=document.createElement('iframe');
    const wrapper=document.createElement('div'),close=document.createElement('button');
@@ -284,28 +322,42 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    close.setAttribute('aria-label',file.name+'を閉じる');
    frame.className='document-frame';frame.title=file.name;frame.setAttribute('aria-hidden','true');
    const doc={id,name:file.name,tab,frame,wrapper};
-   tab.addEventListener('click',()=>activate(id));
+   tab.addEventListener('click',()=>{selectionRevision++;activate(id)});
    close.addEventListener('click',()=>closePDF(id));
    wrapper.append(tab,close);
    documents.push(doc);tabs.append(wrapper);workspace.append(frame);empty.hidden=true;
-   activate(id);setStatus(file.name+' を読み込み中…');
+   tab.dataset.state='busy';tab.setAttribute('aria-busy','true');if(!activeId||revision===selectionRevision)activate(id);
+   let slowTimer;
    try{
-     const buffer=await file.arrayBuffer();
-     await new Promise((resolve,reject)=>{
+     const closed=new Promise(resolve=>{doc.cancelOpen=()=>{resolve(null);doc.stopRead?.()}});
+     const buffer=await Promise.race([readSurveyBytes(file,n=>{tab.dataset.progress=n+'%';tab.setAttribute('aria-label',file.name+' 取得中 '+n+'%')},doc),closed]);
+     if(!documents.includes(doc))return;
+     delete tab.dataset.progress;tab.setAttribute('aria-label',file.name);
+     await Promise.race([closed,new Promise((resolve,reject)=>{
        const timer=setTimeout(()=>reject(new Error('読み込みタイムアウト')),30000);
        frame.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});
        frame.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('編集画面が開けません'))},{once:true});
-       frame.src='index.html?workspacePane=1&tab='+encodeURIComponent(id);
-     });
+       frame.src='index.html?workspacePane=1&build=14104&tab='+encodeURIComponent(id);
+     })]);
+     if(!documents.includes(doc))return;
      if(typeof frame.contentWindow.load!=='function')throw new Error('PDF編集機能が読み込めません');
      // Each frame owns independent source PDFs, undo history, survey photos and notes.
      // Transfer a fresh copy; never replace the state of another open document.
-     await frame.contentWindow.load(buffer,file.name);
-     activate(id);
+     slowTimer=setTimeout(()=>{
+       if(!documents.includes(doc)||tab.dataset.state!=='busy')return;
+       tab.dataset.slow='true';
+       tab.setAttribute('aria-label',file.name+' 処理継続中');
+       if(activeId===id)setStatus(slowNotice)
+     },20000);
+     const opened=await Promise.race([closed,frame.contentWindow.load(buffer,file.name)]);
+     if(!documents.includes(doc))return;
+     if(opened===false)throw Error(frame.contentDocument.getElementById('status')?.textContent||'読み込み失敗');
+     delete tab.dataset.slow;tab.dataset.state='ready';if(activeId===id)activate(id);
    }catch(err){
-     setStatus(file.name+' を開けませんでした：'+err.message);
+     if(!documents.includes(doc))return;
+     tab.dataset.state='error';if(activeId===id)setStatus(file.name+' を開けませんでした：'+err.message);
      tab.title=file.name+'（読み込み失敗）';
-   }
+   }finally{clearTimeout(slowTimer);delete tab.dataset.slow;delete tab.dataset.progress;tab.setAttribute('aria-label',file.name);doc.cancelOpen=null;tab.setAttribute('aria-busy','false')}
  }
  // Import the currently edited PDF from the previous editor without
  // closing that editor. The project contains original PDFs + annotations +
@@ -320,14 +372,14 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
    close.className='tab-close';close.type='button';close.textContent='×';close.title='このPDFを閉じる';close.setAttribute('aria-label',name+'を閉じる');
    frame.className='document-frame';frame.title=name;frame.setAttribute('aria-hidden','true');
    const doc={id,name,tab,frame,wrapper};
-   tab.addEventListener('click',()=>activate(id));close.addEventListener('click',()=>closePDF(id));
+   tab.addEventListener('click',()=>{selectionRevision++;activate(id)});close.addEventListener('click',()=>closePDF(id));
    wrapper.append(tab,close);documents.push(doc);tabs.append(wrapper);workspace.append(frame);empty.hidden=true;activate(id);
    try{
      await new Promise((resolve,reject)=>{
        const timer=setTimeout(()=>reject(new Error('編集画面を読み込めません')),30000);
        frame.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});
        frame.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('編集画面を読み込めません'))},{once:true});
-       frame.src='index.html?workspacePane=1&tab='+encodeURIComponent(id);
+       frame.src='index.html?workspacePane=1&build=14104&tab='+encodeURIComponent(id);
      });
      const editor=frame.contentWindow;
      if(typeof editor.restoreWorkspaceProject!=='function')throw Error('編集データ受け渡し機能がありません');
@@ -362,12 +414,19 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
      handoffChannel.postMessage({type:'handoff-ready',token:handoffToken});
    },500);
  }
+ let pdfQueue=Promise.resolve();
+ let selectionRevision=0;
+ const slowNotice='PDFの処理に時間がかかっています。別のタブに移れます。中止する場合は保存状態を確認して対象タブの×を押してください。';
  input.addEventListener('change',async e=>{
    const files=Array.from(e.target.files||[]);input.value='';
-   for(const file of files)await appendPDF(file);
+   const revision=selectionRevision;
+   for(const file of files){
+     pdfQueue=pdfQueue.then(()=>appendPDF(file,revision)).catch(()=>setStatus(file.name+' の読み込みに失敗しました'));
+   }
+   await pdfQueue;
  });
  window.addEventListener('beforeunload',e=>{
    if(documents.some(d=>{try{return d.frame.contentWindow?.dirty===true}catch{return false}})){e.preventDefault();e.returnValue=''}
  });
 })();
-</script><script src="app-version.js?v=1.4.96"></script></body></html>
+</script><script src="app-version.js?v=1.4.104"></script></body></html>
