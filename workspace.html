@@ -216,7 +216,7 @@ body .tab-wrap .tab[data-state=error]::before{content:"失敗 ";color:#ac3027;fo
 body .tab-wrap .tab[data-state=busy][data-progress]::before{content:attr(data-progress) " ";font-variant-numeric:tabular-nums}
 body .tab-wrap .tab[data-state=busy][data-slow]::before{content:"処理中 ";color:#874300;background:#fff1cb;border-radius:4px;padding:1px 3px;margin-right:3px}
 </style><body>
-<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.105 ／図面ごとに編集状態を保持</small></div>
+<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.107 ／図面ごとに編集状態を保持</small></div>
 <div class="actions"><label class="add" for="addFiles">＋ PDFを追加<input id="addFiles" type="file" accept="application/pdf,.pdf" multiple></label></div></header>
 <nav id="tabs" role="tablist" aria-label="開いているPDF"></nav>
 <main id="workspace"><div id="empty" class="home-welcome">
@@ -337,7 +337,7 @@ function readSurveyBytes(file,onProgress,owner){
        const timer=setTimeout(()=>reject(new Error('読み込みタイムアウト')),30000);
        frame.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});
        frame.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('編集画面が開けません'))},{once:true});
-       frame.src='index.html?workspacePane=1&build=14104&tab='+encodeURIComponent(id);
+       frame.src='index.html?workspacePane=1&build=14106dev&tab='+encodeURIComponent(id);
      })]);
      if(!documents.includes(doc))return;
      if(typeof frame.contentWindow.load!=='function')throw new Error('PDF編集機能が読み込めません');
@@ -379,7 +379,7 @@ function readSurveyBytes(file,onProgress,owner){
        const timer=setTimeout(()=>reject(new Error('編集画面を読み込めません')),30000);
        frame.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});
        frame.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('編集画面を読み込めません'))},{once:true});
-       frame.src='index.html?workspacePane=1&build=14104&tab='+encodeURIComponent(id);
+       frame.src='index.html?workspacePane=1&build=14106dev&tab='+encodeURIComponent(id);
      });
      const editor=frame.contentWindow;
      if(typeof editor.restoreWorkspaceProject!=='function')throw Error('編集データ受け渡し機能がありません');
@@ -429,4 +429,4 @@ function readSurveyBytes(file,onProgress,owner){
    if(documents.some(d=>{try{return d.frame.contentWindow?.dirty===true}catch{return false}})){e.preventDefault();e.returnValue=''}
  });
 })();
-</script><script src="app-version.js?v=1.4.105"></script></body></html>
+</script><script src="app-version.js?v=1.4.107"></script></body></html>
