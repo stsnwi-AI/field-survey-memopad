@@ -213,10 +213,10 @@ body .tab-wrap .tab[aria-selected=true]{background:transparent!important;color:#
 body .tab-wrap .tab:focus-visible{outline:2px solid #e28a19!important;outline-offset:-2px}
 body .tab-wrap .tab[data-state=busy]::before{content:"読込中 ";font-size:11px}
 body .tab-wrap .tab[data-state=error]::before{content:"失敗 ";color:#ac3027;font-weight:bold}
-body .tab-wrap .tab[data-state=busy][data-progress]::before{content:attr(data-progress) " ";font-variant-numeric:tabular-nums}
-body .tab-wrap .tab[data-state=busy][data-slow]::before{content:"処理中 ";color:#874300;background:#fff1cb;border-radius:4px;padding:1px 3px;margin-right:3px}
+body .tab-wrap .tab[data-state=busy][data-progress]::before{content:attr(data-progress) " ";flex:none;white-space:nowrap;margin-right:3px;font-variant-numeric:tabular-nums}
+body .tab-wrap .tab[data-state=busy][data-slow]::before{content:attr(data-progress) " ";color:#754000;-webkit-text-fill-color:#754000;background:#fff1cb;border-radius:4px;padding:1px 3px;margin-right:3px}
 </style><body>
-<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.107 ／図面ごとに編集状態を保持</small></div>
+<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.114 ／図面ごとに編集状態を保持</small></div>
 <div class="actions"><label class="add" for="addFiles">＋ PDFを追加<input id="addFiles" type="file" accept="application/pdf,.pdf" multiple></label></div></header>
 <nav id="tabs" role="tablist" aria-label="開いているPDF"></nav>
 <main id="workspace"><div id="empty" class="home-welcome">
@@ -276,9 +276,16 @@ body .tab-wrap .tab[data-state=busy][data-slow]::before{content:"処理中 ";col
     (unsaved?'このタブには未保存の編集がある可能性があります。':'このPDFの保存状態を確認してください。')+
     '保存していない書き込み・写真・コメントは失われます。必要ならキャンセルして「編集済みPDFを保存」を押してください。元のPDFは削除されません。';
    if(!confirm(question))return;
-   d.cancelOpen?.();documents.splice(index,1);
+   discardTab(d);
+ }
+ function discardTab(d){
+   const index=documents.indexOf(d);
+   if(index<0)return;
+   d.cancelOpen?.();
+   documents.splice(index,1);
+   try{d.frame.contentWindow?.releaseSurveyPDFs?.()}catch{}
    d.frame.remove();d.wrapper.remove();
-   if(id===activeId){
+   if(d.id===activeId){
      activeId=null;
      const next=documents[Math.min(index,documents.length-1)];
      if(next)activate(next.id);
@@ -327,29 +334,42 @@ function readSurveyBytes(file,onProgress,owner){
    wrapper.append(tab,close);
    documents.push(doc);tabs.append(wrapper);workspace.append(frame);empty.hidden=true;
    tab.dataset.state='busy';tab.setAttribute('aria-busy','true');if(!activeId||revision===selectionRevision)activate(id);
-   let slowTimer;
+   let slowTimer,frameTimer;
    try{
      const closed=new Promise(resolve=>{doc.cancelOpen=()=>{resolve(null);doc.stopRead?.()}});
-     const buffer=await Promise.race([readSurveyBytes(file,n=>{tab.dataset.progress=n+'%';tab.setAttribute('aria-label',file.name+' 取得中 '+n+'%')},doc),closed]);
+     let detail='ファイル取得中';
+     function progress(label,value){
+       if(!documents.includes(doc)||tab.dataset.state!=='busy')return;
+       detail=label;
+       tab.dataset.progress=value;
+       tab.setAttribute('aria-label',file.name+' '+detail+(tab.dataset.slow?' 処理継続中':''));
+     }
+     progress(detail,'取得中');
+     slowTimer=setTimeout(()=>{
+       if(!documents.includes(doc)||tab.dataset.state!=='busy')return;
+       tab.dataset.slow='true';
+       progress(detail,tab.dataset.progress);
+       if(activeId===id)setStatus(slowNotice)
+     },20000);
+     const buffer=await Promise.race([readSurveyBytes(file,n=>progress('取得中 '+n+'%',n+'%'),doc),closed]);
      if(!documents.includes(doc))return;
-     delete tab.dataset.progress;tab.setAttribute('aria-label',file.name);
+     progress('編集画面を起動中','起動中');
      await Promise.race([closed,new Promise((resolve,reject)=>{
-       const timer=setTimeout(()=>reject(new Error('読み込みタイムアウト')),30000);
-       frame.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});
-       frame.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('編集画面が開けません'))},{once:true});
-       frame.src='index.html?workspacePane=1&build=14106dev&tab='+encodeURIComponent(id);
+       frameTimer=setTimeout(()=>reject(new Error('読み込みタイムアウト')),30000);
+       frame.addEventListener('load',()=>{clearTimeout(frameTimer);resolve()},{once:true});
+       frame.addEventListener('error',()=>{clearTimeout(frameTimer);reject(new Error('編集画面が開けません'))},{once:true});
+       frame.src='index.html?workspacePane=1&build=14114dev&tab='+encodeURIComponent(id);
      })]);
      if(!documents.includes(doc))return;
      if(typeof frame.contentWindow.load!=='function')throw new Error('PDF編集機能が読み込めません');
      // Each frame owns independent source PDFs, undo history, survey photos and notes.
      // Transfer a fresh copy; never replace the state of another open document.
-     slowTimer=setTimeout(()=>{
-       if(!documents.includes(doc)||tab.dataset.state!=='busy')return;
-       tab.dataset.slow='true';
-       tab.setAttribute('aria-label',file.name+' 処理継続中');
-       if(activeId===id)setStatus(slowNotice)
-     },20000);
-     const opened=await Promise.race([closed,frame.contentWindow.load(buffer,file.name)]);
+     const opened=await Promise.race([closed,frame.contentWindow.load(buffer,file.name,message=>{
+       if(!documents.includes(doc)||tab.dataset.state!=='busy'||typeof message!=='string')return;
+       const stage=message.match(/^[123]\/3/);
+       if(!stage)return;
+       progress(message,stage[0]);
+     })]);
      if(!documents.includes(doc))return;
      if(opened===false)throw Error(frame.contentDocument.getElementById('status')?.textContent||'読み込み失敗');
      delete tab.dataset.slow;tab.dataset.state='ready';if(activeId===id)activate(id);
@@ -357,12 +377,12 @@ function readSurveyBytes(file,onProgress,owner){
      if(!documents.includes(doc))return;
      tab.dataset.state='error';if(activeId===id)setStatus(file.name+' を開けませんでした：'+err.message);
      tab.title=file.name+'（読み込み失敗）';
-   }finally{clearTimeout(slowTimer);delete tab.dataset.slow;delete tab.dataset.progress;tab.setAttribute('aria-label',file.name);doc.cancelOpen=null;tab.setAttribute('aria-busy','false')}
+   }finally{clearTimeout(frameTimer);clearTimeout(slowTimer);delete tab.dataset.slow;delete tab.dataset.progress;tab.setAttribute('aria-label',tab.dataset.state==='error'?tab.title:file.name);doc.cancelOpen=null;tab.setAttribute('aria-busy','false')}
  }
  // Import the currently edited PDF from the previous editor without
  // closing that editor. The project contains original PDFs + annotations +
  // survey photo/comment data; no server or cross-origin transfer is used.
- async function appendTransferredProject(payload){
+ async function appendTransferredProject(payload,revision=selectionRevision){
    const project=payload?.project;
    if(!project||project.format!=='kantan-pdf-project'||!Array.isArray(project.pageEntries))throw Error('編集情報の形式が異なります');
    const id='pdf-tab-'+(++serial),tab=document.createElement('button'),frame=document.createElement('iframe');
@@ -373,23 +393,40 @@ function readSurveyBytes(file,onProgress,owner){
    frame.className='document-frame';frame.title=name;frame.setAttribute('aria-hidden','true');
    const doc={id,name,tab,frame,wrapper};
    tab.addEventListener('click',()=>{selectionRevision++;activate(id)});close.addEventListener('click',()=>closePDF(id));
-   wrapper.append(tab,close);documents.push(doc);tabs.append(wrapper);workspace.append(frame);empty.hidden=true;activate(id);
+   wrapper.append(tab,close);documents.push(doc);tabs.append(wrapper);workspace.append(frame);empty.hidden=true;
+   tab.dataset.state='busy';tab.dataset.progress='引継中';tab.setAttribute('aria-busy','true');
+   tab.setAttribute('aria-label',name+' 引き継ぎ中');
+   if(!activeId||revision===selectionRevision)activate(id);
+   const slowTimer=setTimeout(()=>{
+     if(!documents.includes(doc)||tab.dataset.state!=='busy')return;
+     tab.dataset.slow='true';tab.setAttribute('aria-label',name+' 引き継ぎ継続中');
+     if(activeId===id)setStatus(slowNotice);
+   },20000);
+   let timer;
    try{
-     await new Promise((resolve,reject)=>{
-       const timer=setTimeout(()=>reject(new Error('編集画面を読み込めません')),30000);
+     const closed=new Promise(resolve=>{doc.cancelOpen=()=>resolve(null)});
+     await Promise.race([closed,new Promise((resolve,reject)=>{
+       timer=setTimeout(()=>reject(new Error('読み込みタイムアウト')),30000);
        frame.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});
-       frame.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('編集画面を読み込めません'))},{once:true});
-       frame.src='index.html?workspacePane=1&build=14106dev&tab='+encodeURIComponent(id);
-     });
+       frame.addEventListener('error',()=>reject(new Error('編集画面を読み込めません')),{once:true});
+       frame.src='index.html?workspacePane=1&build=14114dev&tab='+encodeURIComponent(id);
+     })]);
+     if(!documents.includes(doc))return;
      const editor=frame.contentWindow;
      if(typeof editor.restoreWorkspaceProject!=='function')throw Error('編集データ受け渡し機能がありません');
-     await editor.restoreWorkspaceProject(project,payload.history,payload.redoStack,payload.dirty);
-     activate(id);
+     await Promise.race([closed,editor.restoreWorkspaceProject(project,payload.history,payload.redoStack,payload.dirty)]);
+     if(!documents.includes(doc))return;
+     tab.dataset.state='ready';
+     if(activeId!==id)return;
      setStatus('編集中のPDF「'+name+'」を引き継ぎました。元の編集画面も保持されています。');
    }catch(err){
+     if(!documents.includes(doc))return;
+     discardTab(doc);
      setStatus(name+'の引継ぎに失敗しました：'+err.message+'。元のPDF編集画面はそのままです。');
-     documents.splice(documents.indexOf(doc),1);frame.remove();wrapper.remove();
-     if(!documents.length){empty.hidden=false;activeId=null}
+    }finally{
+     clearTimeout(timer);clearTimeout(slowTimer);doc.cancelOpen=null;
+     delete tab.dataset.slow;delete tab.dataset.progress;
+     tab.setAttribute('aria-busy','false');tab.setAttribute('aria-label',name);
    }
  }
  if(isHandoffToken(handoffToken)&&typeof BroadcastChannel!=='undefined'){
@@ -404,8 +441,11 @@ function readSurveyBytes(file,onProgress,owner){
      }
      if(e.data.type!=='handoff-project')return;
      received=true;clearInterval(requestTimer);
-     try{await appendTransferredProject(e.data.payload)}
-     catch(err){setStatus('編集中PDFの引継ぎに失敗しました：'+err.message)}
+     const revision=selectionRevision;
+     const payload=e.data.payload;
+     pdfQueue=pdfQueue.then(()=>appendTransferredProject(payload,revision))
+       .catch(err=>setStatus('編集中PDFの引継ぎに失敗しました：'+err.message));
+     try{await pdfQueue}
      finally{handoffChannel.close()}
    };
    handoffChannel.postMessage({type:'handoff-ready',token:handoffToken});
@@ -415,13 +455,18 @@ function readSurveyBytes(file,onProgress,owner){
    },500);
  }
  let pdfQueue=Promise.resolve();
+ const pendingFiles=new Set();
  let selectionRevision=0;
  const slowNotice='PDFの処理に時間がかかっています。別のタブに移れます。中止する場合は保存状態を確認して対象タブの×を押してください。';
  input.addEventListener('change',async e=>{
    const files=Array.from(e.target.files||[]);input.value='';
    const revision=selectionRevision;
    for(const file of files){
-     pdfQueue=pdfQueue.then(()=>appendPDF(file,revision)).catch(()=>setStatus(file.name+' の読み込みに失敗しました'));
+     if(pendingFiles.has(file))continue;
+     pendingFiles.add(file);
+     pdfQueue=pdfQueue.then(()=>appendPDF(file,revision))
+       .catch(()=>setStatus(file.name+' の読み込みに失敗しました'))
+       .finally(()=>pendingFiles.delete(file));
    }
    await pdfQueue;
  });
@@ -429,4 +474,4 @@ function readSurveyBytes(file,onProgress,owner){
    if(documents.some(d=>{try{return d.frame.contentWindow?.dirty===true}catch{return false}})){e.preventDefault();e.returnValue=''}
  });
 })();
-</script><script src="app-version.js?v=1.4.107"></script></body></html>
+</script><script src="app-version.js?v=1.4.114"></script></body></html>
