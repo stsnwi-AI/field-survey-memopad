@@ -51,12 +51,17 @@ function memoGroupSelection(){
  if(!groupId||!ids.every(i=>list()[i]?.memoGroupId===groupId&&list()[i].type==='pen'))return null;
  return ids;
 }
+function inkBounds(groups,minSize=0){
+ let x=Infinity,y=Infinity,right=-Infinity,bottom=-Infinity;
+ for(const points of groups)for(const p of points){
+  if(!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;
+  x=Math.min(x,p.x);y=Math.min(y,p.y);
+  right=Math.max(right,p.x);bottom=Math.max(bottom,p.y)
+ }
+ return x===Infinity?null:{x,y,w:Math.max(minSize,right-x),h:Math.max(minSize,bottom-y)}
+}
 function memoBounds(indices,objects=list()){
- const coords=indices.flatMap(i=>objects[i]?.points||[]).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
- if(!coords.length)return null;
- const xs=coords.map(p=>p.x),ys=coords.map(p=>p.y);
- const x=Math.min(...xs),y=Math.min(...ys);
- return {x,y,w:Math.max(1,Math.max(...xs)-x),h:Math.max(1,Math.max(...ys)-y)};
+ return inkBounds(indices.map(i=>objects[i]?.points||[]),1)
 }
 function memoRect(indices=memoGroupSelection()){
  if(!indices)return null;
@@ -85,8 +90,7 @@ function memoTransform(indices,originals,handle,p){
   const original=originals[i],target=list()[i];
   if(!target||!original)continue;
   target.points=original.points.map(apply);
-  const bx=Math.min(...target.points.map(pt=>pt.x)),by=Math.min(...target.points.map(pt=>pt.y));
-  target.x=bx;target.y=by;
+  const box=inkBounds([target.points]);if(box){target.x=box.x;target.y=box.y}
  }
 }
 function moveAnnotation(o,original,dx,dy){o.x=original.x+dx;o.y=original.y+dy;if(o.type==='pen')o.points=original.points.map(p=>({x:p.x+dx,y:p.y+dy}))}
@@ -157,7 +161,7 @@ $('size').addEventListener('input',updateTextSize);
 $('size').onchange=()=>{updateTextSize();$('size').value=String(currentTextSize)};
 $('sizeDown').onclick=()=>stepTextSize(-1);$('sizeUp').onclick=()=>stepTextSize(1);
 function paint(c,o){c.save();c.globalAlpha=o.opacity??1;c.strokeStyle=o.color;c.fillStyle=o.color;c.lineWidth=o.lineWidth??(o.type==='pen'?3:2);c.lineCap='round';c.lineJoin='round';c.setLineDash(o.lineStyle==='dashed'?[10,6]:o.lineStyle==='dotted'?[1,5]:[]);const x=o.x,y=o.y,w=o.w||0,h=o.h||0;const bb=bounds(o);if(o.rotation){c.translate(bb.x+bb.w/2,bb.y+bb.h/2);c.rotate(o.rotation*Math.PI/180);c.translate(-bb.x-bb.w/2,-bb.y-bb.h/2)}if(o.type==='stamp'){paintStamp(c,o)}else if(o.type==='text'){c.font=textFont(o);c.textBaseline='top';o.text.split('\n').forEach((t,i)=>c.fillText(t,x,y+i*o.size*1.3))}else if(o.type==='image'){let im=imageFor(o.src);if(im.complete)c.drawImage(im,x,y,w,h)}else if(o.type==='highlight'){c.globalAlpha*=.3;c.fillRect(x,y,w,h)}else if(o.type==='rect'){fillShape(c,o,()=>c.fillRect(x,y,w,h));c.strokeRect(x,y,w,h)}else if(o.type==='ellipse'){c.beginPath();c.ellipse(x+w/2,y+h/2,Math.abs(w/2),Math.abs(h/2),0,0,Math.PI*2);fillShape(c,o,()=>c.fill());c.stroke()}else if(o.type==='pen'){const pts=o.points||[];if(pts.length===1){c.beginPath();c.arc(pts[0].x,pts[0].y,c.lineWidth/2,0,Math.PI*2);c.fill()}else if(pts.length>1){c.beginPath();c.moveTo(pts[0].x,pts[0].y);if(o.markerStroke&&pts.length>2){for(let i=1;i<pts.length-1;i++){const mid={x:(pts[i].x+pts[i+1].x)/2,y:(pts[i].y+pts[i+1].y)/2};c.quadraticCurveTo(pts[i].x,pts[i].y,mid.x,mid.y)}c.lineTo(pts[pts.length-1].x,pts[pts.length-1].y)}else{pts.slice(1).forEach(p=>c.lineTo(p.x,p.y))}c.stroke()}}else if(o.type==='arrow'){c.beginPath();c.moveTo(x,y);c.lineTo(x+w,y+h);c.stroke();c.setLineDash([]);paintLineEnd(c,x,y,Math.atan2(-h,-w),o.startCap||'none');paintLineEnd(c,x+w,y+h,Math.atan2(h,w),o.endCap||'arrow')}c.restore()}
-function bounds(o){if(o.type==='pen'){const xs=o.points.map(p=>p.x),ys=o.points.map(p=>p.y);return{x:Math.min(...xs),y:Math.min(...ys),w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}}if(o.type==='text'){ctx.font=textFont(o);return{x:o.x,y:o.y,w:Math.max(...o.text.split('\n').map(t=>ctx.measureText(t).width)),h:o.text.split('\n').length*o.size*1.3}}return{x:Math.min(o.x,o.x+o.w),y:Math.min(o.y,o.y+o.h),w:Math.abs(o.w),h:Math.abs(o.h)}}
+function bounds(o){if(o.type==='pen'){return inkBounds([o.points])||{x:o.x,y:o.y,w:0,h:0}}if(o.type==='text'){ctx.font=textFont(o);return{x:o.x,y:o.y,w:Math.max(...o.text.split('\n').map(t=>ctx.measureText(t).width)),h:o.text.split('\n').length*o.size*1.3}}return{x:Math.min(o.x,o.x+o.w),y:Math.min(o.y,o.y+o.h),w:Math.abs(o.w),h:Math.abs(o.h)}}
 function drawRotationIcon(c,x,y,zoom){c.save();c.translate(x,y);c.scale(1/zoom,1/zoom);c.fillStyle='#fff';c.strokeStyle='#8062b7';c.lineWidth=1.6;c.beginPath();c.arc(0,0,11,0,Math.PI*2);c.fill();c.stroke();c.beginPath();c.arc(0,0,5.2,Math.PI*.9,Math.PI*2.4);c.stroke();c.beginPath();c.moveTo(5,-6);c.lineTo(8,-1);c.lineTo(2,-1);c.closePath();c.fillStyle='#8062b7';c.fill();c.restore()}
 function updateTextComposer(){const single=selectedObjects().length===1&&list()[selected]?.type==='text';const adding=tool==='text'&&!single;$('newTextRow').hidden=!adding;$('editTextRow').hidden=!single;$('textComposer').hidden=!single;$('textFloatWindow').hidden=!adding;const multiple=selectionIndices().length>1;$('text').disabled=multiple;$('text').placeholder=multiple?'文字内容の書き換えは1件ずつ選択してください':'文字を入力して、PDF上の配置場所を押してください'}
 
@@ -177,7 +181,10 @@ function refreshEditablePageStatus(){
  el.dataset.count=String(pageCount);
 }
 
-function draw(){refreshEditablePageStatus();updateTextComposer();if(!start)$('editor').hidden=!doc||!list()[selected];ctx.clearRect(0,0,canvas.width,canvas.height);ctx.save();ctx.scale(scale,scale);applyPageTurn(ctx,pageEntries[page-1]);list().forEach((o,i)=>{paint(ctx,o);if(selectionIndices().includes(i)){const b=bounds(o);ctx.save();ctx.strokeStyle='#8062b7';ctx.lineWidth=1;ctx.setLineDash([5,4]);ctx.save();ctx.translate(b.x+b.w/2,b.y+b.h/2);ctx.rotate((o.rotation||0)*Math.PI/180);ctx.translate(-b.x-b.w/2,-b.y-b.h/2);ctx.strokeRect(b.x,b.y,b.w,b.h);ctx.restore();ctx.setLineDash([]);for(const h of (selectionIndices().length===1?handles(o):[])){ctx.fillStyle='white';ctx.strokeStyle='#8062b7';const r=(window.matchMedia('(pointer:coarse)').matches?8:5)/scale;if(h.key==='rotate'){drawRotationIcon(ctx,h.x,h.y,scale)}else{ctx.fillRect(h.x-r,h.y-r,r*2,r*2);ctx.strokeRect(h.x-r,h.y-r,r*2,r*2)}}ctx.restore()}});
+function scaleInkPreview(c){
+ c.scale(scale*canvas.width/(canvas.logicalW||canvas.width),scale*canvas.height/(canvas.logicalH||canvas.height))
+}
+function draw(){refreshEditablePageStatus();updateTextComposer();if(!start)$('editor').hidden=!doc||!list()[selected];ctx.clearRect(0,0,canvas.width,canvas.height);ctx.save();scaleInkPreview(ctx);applyPageTurn(ctx,pageEntries[page-1]);list().forEach((o,i)=>{paint(ctx,o);if(selectionIndices().includes(i)){const b=bounds(o);ctx.save();ctx.strokeStyle='#8062b7';ctx.lineWidth=1;ctx.setLineDash([5,4]);ctx.save();ctx.translate(b.x+b.w/2,b.y+b.h/2);ctx.rotate((o.rotation||0)*Math.PI/180);ctx.translate(-b.x-b.w/2,-b.y-b.h/2);ctx.strokeRect(b.x,b.y,b.w,b.h);ctx.restore();ctx.setLineDash([]);for(const h of (selectionIndices().length===1?handles(o):[])){ctx.fillStyle='white';ctx.strokeStyle='#8062b7';const r=(window.matchMedia('(pointer:coarse)').matches?8:5)/scale;if(h.key==='rotate'){drawRotationIcon(ctx,h.x,h.y,scale)}else{ctx.fillRect(h.x-r,h.y-r,r*2,r*2);ctx.strokeRect(h.x-r,h.y-r,r*2,r*2)}}ctx.restore()}});
  const group=memoGroupSelection();
  if(group){
   const rect=memoRect(group);
@@ -199,14 +206,88 @@ async function render(){if(!doc||rendering)return;rendering=true;try{const p=awa
  const w=Math.ceil(v.width),h=Math.ceil(v.height);
  const deviceRatio=Math.min(2.5,Math.max(1,window.devicePixelRatio||1));
  const pixelBudget=18000000,edgeLimit=8192;
- const density=Math.max(1,Math.min(deviceRatio,Math.sqrt(pixelBudget/Math.max(1,w*h)),edgeLimit/Math.max(1,w),edgeLimit/Math.max(1,h)));
- canvas.width=w;canvas.height=h;
+ // Keep the PDF viewport and annotation coordinates unchanged.
+ const density=Math.min(deviceRatio,Math.sqrt(pixelBudget/(w*h)),edgeLimit/w,edgeLimit/h);
+ async function paintBackground(ratio){
+   let bw=Math.ceil(w*ratio),bh=Math.ceil(h*ratio);
+   // Account for rounding up fractional pixel sizes.
+   while(bw*bh>pixelBudget||bw>edgeLimit||bh>edgeLimit){
+     ratio*=0.999;
+     bw=Math.ceil(w*ratio);bh=Math.ceil(h*ratio);
+   }
+   base.width=0;base.height=bh;base.width=bw;
+   const context=base.getContext('2d');
+   if(!context)throw Error('図面表示用のメモリを確保できません');
+   await p.render({canvasContext:context,viewport:v,transform:[ratio,0,0,ratio,0,0]}).promise;
+ }
+ base.width=0;
+ // Keep input and layout in logical pixels. Only the preview bitmap is reduced.
+ const inkRatio=Math.min(1,Math.sqrt(12000000/(w*h)),edgeLimit/w,edgeLimit/h);
+ canvas.width=0;
+ canvas.height=Math.max(1,Math.floor(h*inkRatio));
+ canvas.width=Math.max(1,Math.floor(w*inkRatio));
+ canvas.logicalW=w;canvas.logicalH=h;
  canvas.style.width=w+'px';canvas.style.height=h+'px';
- base.width=Math.ceil(w*density);base.height=Math.ceil(h*density);
  base.style.width=w+'px';base.style.height=h+'px';
- await p.render({canvasContext:base.getContext('2d'),viewport:v,transform:[density,0,0,density,0,0]}).promise;$('paper').style.display='block';$('empty').style.display='none';$('page').textContent=`${page} / ${doc.numPages}`;$('prev').disabled=page===1;$('next').disabled=page===doc.numPages;draw();for(const el of $('pageGrid').children)el.classList.toggle('current',el.dataset.id===pageEntries[page-1]?.id)}catch(e){throw e}finally{rendering=false;window.updateTouchSelection?.()}}
-async function load(data,name){window.__surveyPdfLoading=true;window.invalidateMobileShare?.();say('PDFを読み込んでいます…');try{const original=new Uint8Array(data).slice();const embedded=await extractEmbeddedProject(original);if(embedded){await restoreProject(embedded);$('filename').textContent=name;await window.surveyPDFLoaded?.(embedded);const total=Object.values(items).reduce((n,a)=>n+a.length,0);say('再編集データを復元：全体'+total+'件。このページ'+list().length+'件。編集できるページを確認してください。');return}const next=await pdfjsLib.getDocument({data:original.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;sources=[{bytes:original,doc:next}];pageEntries=Array.from({length:next.numPages},(_,i)=>({id:newPageId(),source:0,index:i+1,rotation:0}));doc=pageFacade();bytes=original;pageChecks.clear();page=1;items={};history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=name;$('save').disabled=false;$('newTabStart').hidden=true;await render();if(!$('pagePanel').hidden)await refreshPageGrid();await window.surveyPDFLoaded?.(null);say('再編集データが見つかりません。PDFに焼き付いた以前の文字・線は個別に選択できません。')}catch(e){console.error('Editable PDF load failed:',e);say('PDFの読込・再編集情報の復元に失敗しました：'+e.message+'。元のファイルは変更していません。')}finally{window.__surveyPdfLoading=false}}
-$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(pageBusy||rendering){say('処理が終わってからPDFを開いてください。');return}if(doc){say('今のPDFは残しています。「別PDF用のタブを開く」で新しいタブを開き、そこでPDFを選んでください。');return}await load(await f.arrayBuffer(),f.name)};
+ try{await paintBackground(density)}
+ catch(error){
+   if(error?.name==='RenderingCancelledException'||error?.name==='AbortError')throw error;
+   await paintBackground(density/2)
+ }
+ $('paper').style.display='block';$('empty').style.display='none';$('page').textContent=`${page} / ${doc.numPages}`;$('prev').disabled=page===1;$('next').disabled=page===doc.numPages;draw();for(const el of $('pageGrid').children)el.classList.toggle('current',el.dataset.id===pageEntries[page-1]?.id)}catch(e){throw e}finally{rendering=false;window.updateTouchSelection?.()}}
+async function surveyStage(message){
+ say(message);
+ document.getElementById('surveyProgress').textContent=message;
+ await new Promise(resolve=>setTimeout(resolve,24));
+}
+async function load(data,name){
+ if(window.__surveyPdfLoading)return false;
+ const reuse={};
+ document.body.classList.add('openingPDF');
+ window.__surveyPdfLoading=true;window.invalidateMobileShare?.();say('PDFを読み込んでいます…');try{await surveyStage('1/3　図面と編集情報を確認中…');
+ const original=new Uint8Array(data).slice();
+ const embedded=await extractEmbeddedProject(original,reuse);
+ await surveyStage(embedded?'2/3　書き込みを復元中…':'2/3　図面を表示中…');
+ if(embedded){await restoreProject(embedded);$('filename').textContent=name;await surveyStage('3/3　写真とメモを確認中…');await window.surveyPDFLoaded?.(embedded);const total=Object.values(items).reduce((n,a)=>n+a.length,0);say('再編集データを復元：全体'+total+'件。このページ'+list().length+'件。編集できるページを確認してください。');return true}const next=reuse.doc||await pdfjsLib.getDocument({data:original.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;sources=[{bytes:original,doc:next}];reuse.doc=null;pageEntries=Array.from({length:next.numPages},(_,i)=>({id:newPageId(),source:0,index:i+1,rotation:0}));doc=pageFacade();bytes=original;pageChecks.clear();page=1;items={};history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=name;$('save').disabled=false;$('newTabStart').hidden=true;await render();if(!$('pagePanel').hidden)await refreshPageGrid();await surveyStage('3/3　写真とメモを確認中…');await window.surveyPDFLoaded?.(null);say('再編集データが見つかりません。PDFに焼き付いた以前の文字・線は個別に選択できません。');return true}catch(e){console.error('Editable PDF load failed:',e);say('PDFの読込・再編集情報の復元に失敗しました：'+e.message+'。元のファイルは変更していません。');return false}finally{
+ window.__surveyPdfLoading=false;
+ document.body.classList.remove('openingPDF');
+ document.getElementById('surveyProgress').textContent='';
+ if(reuse.doc)await reuse.doc.destroy()
+ }}
+let readingFile=false;
+function readSurveyBytes(file,onProgress,owner){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  let timer,finished=false,loaded=0;
+  function finish(error){
+   if(finished)return;
+   finished=true;clearTimeout(timer);
+   if(owner)owner.stopRead=null;
+   if(error)reject(error);else resolve(reader.result)
+  }
+  function stop(){
+   finish(new Error('ファイルの取得が停止しました。もう一度選択してください。'));
+   if(reader.readyState===1)reader.abort()
+  }
+  function arm(){clearTimeout(timer);timer=setTimeout(stop,60000)}
+  if(owner)owner.stopRead=stop;
+  reader.onprogress=e=>{
+   if(finished||e.loaded<=loaded)return;
+   loaded=e.loaded;arm();
+   if(e.lengthComputable&&e.total>0)onProgress(Math.floor(100*loaded/e.total))
+  };
+  reader.onload=()=>finish();
+  reader.onerror=reader.onabort=()=>finish(new Error('ファイルを読み込めません。もう一度選択してください。'));
+  arm();
+  try{reader.readAsArrayBuffer(file)}catch(e){finish(e)}
+ })
+}
+
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(readingFile||window.__surveyPdfLoading||pageBusy||rendering){say('処理が終わってからPDFを開いてください。');return}if(doc){say('今のPDFは残しています。「別PDF用のタブを開く」で新しいタブを開き、そこでPDFを選んでください。');return}readingFile=true;
+ try{say('PDFファイルを読み込み中…');const data=await readSurveyBytes(f,n=>say('PDF取得中 '+n+'%'));
+ if(doc||window.__surveyPdfLoading){say('現在の図面を保護しました。別タブで開いてください。');return}
+ await load(data,f.name)
+ }catch(e){say(e.message||'ファイルを読み込めません。もう一度選択してください。')}finally{readingFile=false}};
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{if(b.dataset.tool==='image')$('imageFile').click();else setTool(b.dataset.tool)});
 $('imageFile').onchange=async e=>{
  const file=e.target.files?.[0];e.target.value='';
@@ -235,7 +316,7 @@ $('imageFile').onchange=async e=>{
   say('画像の読み込みに失敗しました：'+error.message);
  }
 };
-function point(e){const r=canvas.getBoundingClientRect();return unturnPoint({x:(e.clientX-r.left)*canvas.width/r.width/scale,y:(e.clientY-r.top)*canvas.height/r.height/scale},pageEntries[page-1])}
+function point(e){const r=canvas.getBoundingClientRect();return unturnPoint({x:(e.clientX-r.left)*(canvas.logicalW||canvas.width)/r.width/scale,y:(e.clientY-r.top)*(canvas.logicalH||canvas.height)/r.height/scale},pageEntries[page-1])}
 // v1.4.65: Keep clicks usable at reduced zoom and for tiny saved pen strokes.
 function hitAnnotation(o,p){
  const b=bounds(o);
@@ -319,7 +400,7 @@ let lassoMode=false,lassoStroke=null;
  function preview(){
   draw();
   if(!lassoStroke||lassoStroke.points.length<2)return;
-  ctx.save();ctx.scale(scale,scale);applyPageTurn(ctx,pageEntries[page-1]);
+  ctx.save();scaleInkPreview(ctx);applyPageTurn(ctx,pageEntries[page-1]);
   ctx.beginPath();ctx.moveTo(lassoStroke.points[0].x,lassoStroke.points[0].y);
   for(const p of lassoStroke.points.slice(1))ctx.lineTo(p.x,p.y);
   ctx.setLineDash([6/Math.max(scale,.1),4/Math.max(scale,.1)]);
@@ -576,7 +657,10 @@ async function prepareSource(data){const b=new Uint8Array(data).slice();await PD
 $('addPDF').onclick=()=>{if(doc)$('appendFile').click();else say('先にPDFを開いてください。')};
 $('appendFile').onchange=async ev=>{const files=[...ev.target.files];ev.target.value='';if(!files.length)return;await runPageEdit(async()=>{const incoming=[];for(const f of files)incoming.push(await prepareSource(await f.arrayBuffer()));snapshot();for(const s of incoming){const idx=sources.push(s)-1;for(let i=1;i<=s.doc.numPages;i++)pageEntries.push({id:newPageId(),source:idx,index:i,rotation:0})}},'別のPDFを末尾に追加しました。前へ・後へで並べ替えできます。')};
 $('blankPage').onclick=()=>runPageEdit(async()=>{const pdf=await PDFLib.PDFDocument.create();const e=pageEntries[page-1];pdf.addPage(e.rotation%180?[e.h,e.w]:[e.w,e.h]);const s=await prepareSource(await pdf.save());snapshot();const idx=sources.push(s)-1;pageEntries.splice(page,0,{id:newPageId(),source:idx,index:1,rotation:0})},'表示中のページの後に空白ページを追加しました。');
-async function buildEditedPDF(entries,embedEditable=false){const pdf=await PDFLib.PDFDocument.create(),loaded=new Map();for(const e of entries){if(!loaded.has(e.source))loaded.set(e.source,await PDFLib.PDFDocument.load(sources[e.source].bytes));const [p]=await pdf.copyPages(loaded.get(e.source),[e.index-1]);pdf.addPage(p);const annotations=items[e.id]||[];if(annotations.length){const view=(await sources[e.source].doc.getPage(e.index)).getViewport({scale:1});const c=document.createElement('canvas');c.width=Math.ceil(view.width*2);c.height=Math.ceil(view.height*2);const g=c.getContext('2d');g.scale(2,2);for(const o of annotations){if(o.type==='image'){const im=imageFor(o.src);if(!im.complete)await new Promise((r,j)=>{im.addEventListener('load',r,{once:true});im.addEventListener('error',j,{once:true})})}paint(g,o)}const png=await pdf.embedPng(c.toDataURL('image/png'));const angle=((p.getRotation().angle%360)+360)%360,W=p.getWidth(),H=p.getHeight();const pos=angle===90?{x:W,y:0,width:H,height:W}:angle===180?{x:W,y:H,width:W,height:H}:angle===270?{x:0,y:H,width:H,height:W}:{x:0,y:0,width:W,height:H};p.drawImage(png,{...pos,rotate:PDFLib.degrees(angle)})}p.setRotation(PDFLib.degrees((p.getRotation().angle+e.rotation)%360))}if(embedEditable){const project=makeProject();await pdf.attach(new TextEncoder().encode(JSON.stringify(project)),'kantan-edit-data.json',{mimeType:'application/json',description:'Editable annotations and source PDFs'});}return pdf.save({useObjectStreams:false})}
+async function buildEditedPDF(entries,embedEditable=false){const pdf=await PDFLib.PDFDocument.create(),loaded=new Map();for(const e of entries){if(!loaded.has(e.source))loaded.set(e.source,await PDFLib.PDFDocument.load(sources[e.source].bytes));const [p]=await pdf.copyPages(loaded.get(e.source),[e.index-1]);pdf.addPage(p);const annotations=items[e.id]||[];if(annotations.length){const view=(await sources[e.source].doc.getPage(e.index)).getViewport({scale:1});const c=document.createElement('canvas');c.width=Math.ceil(view.width*2);c.height=Math.ceil(view.height*2);const g=c.getContext('2d');g.scale(2,2);for(const o of annotations){if(o.type==='image'){const im=imageFor(o.src);if(!im.complete)await new Promise((r,j)=>{im.addEventListener('load',r,{once:true});im.addEventListener('error',j,{once:true})})}paint(g,o)}const png=await pdf.embedPng(c.toDataURL('image/png'));const angle=((p.getRotation().angle%360)+360)%360,[left,bottom,right,top]=view.viewBox,W=right-left,H=top-bottom;
+ // Match the effective PDF.js view (including non-zero origin) before applying editor rotation.
+ const pos=angle===90?{x:right,y:bottom,width:H,height:W}:angle===180?{x:right,y:top,width:W,height:H}:angle===270?{x:left,y:top,width:H,height:W}:{x:left,y:bottom,width:W,height:H};
+ p.drawImage(png,{...pos,rotate:PDFLib.degrees(angle)})}p.setRotation(PDFLib.degrees((p.getRotation().angle+e.rotation)%360))}if(embedEditable){const project=makeProject();await pdf.attach(new TextEncoder().encode(JSON.stringify(project)),'kantan-edit-data.json',{mimeType:'application/json',description:'Editable annotations and source PDFs'});}return pdf.save({useObjectStreams:false})}
 /* v1.4.90: iOS single Save workflow. Prepare and validate the PDF before
  * showing the existing save-name dialog. The confirm tap invokes navigator.share
  * immediately, keeping the user-activation required by iPad Safari. No second
@@ -674,9 +758,9 @@ try{objectClipboardChannel=new BroadcastChannel('kantan-pdf-object-clipboard-v1'
 function bytesToBase64(arr){let out='';for(let i=0;i<arr.length;i+=32768)out+=String.fromCharCode(...arr.subarray(i,i+32768));return btoa(out)}
 function base64ToBytes(str){if(typeof str!=='string'||str.length>180000000)throw Error('PDFデータが不正です');const bin=atob(str),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);if(String.fromCharCode(...out.slice(0,5))!=='%PDF-')throw Error('PDF形式ではありません');return out}
 function makeProject(){return {format:'kantan-pdf-project',schemaVersion:2,originalPdfName:$('filename').textContent,sourcePDFs:sources.map(s=>bytesToBase64(s.bytes)),pageEntries:pageEntries.map(e=>({...e})),annotationsByPage:JSON.parse(JSON.stringify(items)),currentPage:page,zoom:Number($('zoom').value),savedAt:new Date().toISOString(),...(window.surveyPDFExport?{surveyData:window.surveyPDFExport()}: {})}}
-async function extractEmbeddedProject(data){
+async function extractEmbeddedProject(data,reuse){
   // PDF.js handles PDF name trees and compressed attachment streams across save generations.
-  // Always destroy the temporary document; do not change the active editor document.
+  // Transfer ownership only to an opening editor. Save checks still destroy their probe.
   let probe=null, pdfjsError=null;
   try{
     probe=await pdfjsLib.getDocument({data:data.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;
@@ -690,6 +774,7 @@ async function extractEmbeddedProject(data){
       if(project?.format!=='kantan-pdf-project')throw Error('再編集情報の形式が不正です');
       return project;
     }
+    if(reuse){reuse.doc=probe;probe=null}
   }catch(e){pdfjsError=e;console.warn('PDF.js attachment read failed',e)}
   finally{if(probe)await probe.destroy()}
   // Fallback for PDFs whose attachment name tree is not exposed by PDF.js.
@@ -707,6 +792,7 @@ async function extractEmbeddedProject(data){
       if(!stream)throw Error('再編集データの添付ストリームがありません');
       const raw=PDFLib.decodePDFRawStream(stream).decode();
       if(raw.length>180000000)throw Error('再編集データが大きすぎます');
+      if(reuse?.doc){const temporary=reuse.doc;reuse.doc=null;await temporary.destroy()}
       return JSON.parse(new TextDecoder().decode(raw));
     }}
   }catch(e){throw Error('編集情報の読込に失敗しました：'+e.message+(pdfjsError?' / '+pdfjsError.message:''))}
