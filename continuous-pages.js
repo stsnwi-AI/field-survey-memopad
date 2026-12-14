@@ -41,7 +41,7 @@ function buildCard(i,entry,zoom,size){
  preview.width=1;preview.height=1;
  preview.style.width=Math.ceil(size.width)+'px';preview.style.height=Math.ceil(size.height)+'px';
  slot.append(preview);card.append(title,slot);stack.append(card);
- return {card,slot,preview,entry,zoom,index:i,loaded:false,loading:false};
+ return {card,slot,preview,entry,zoom,unitW:size.width/zoom,unitH:size.height/zoom,index:i,loaded:false,loading:false};
 }
 async function renderPreview(c){
  if(c.loading||!doc||c.index===page-1)return;
@@ -49,7 +49,7 @@ async function renderPreview(c){
  try {
   const e=c.entry,p=await sources[e.source].doc.getPage(e.index);
   if(!c.card.isConnected)return;
-  const viewport=viewportFor(p,e,c.zoom);
+  const previewZoom=c.zoom,viewport=viewportFor(p,e,previewZoom);
   const g=c.preview.getContext('2d');
   if(!g)return;
   const density=Math.min(1.5,Math.sqrt(7000000/Math.max(1,viewport.width*viewport.height)));
@@ -59,6 +59,7 @@ async function renderPreview(c){
   c.preview.style.width=Math.ceil(viewport.width)+'px';
   c.preview.style.height=Math.ceil(viewport.height)+'px';
   await p.render({canvasContext:g,viewport,transform:[d,0,0,d,0,0]}).promise;
+  if(c.zoom!==previewZoom){c.loaded=false;return}
   g.save();g.scale(c.zoom*d,c.zoom*d);applyPageTurn(g,e);
   for(const o of (items[e.id]||[]))paint(g,o);
   g.restore();c.loaded=true;
@@ -153,7 +154,8 @@ let scrollTimer=null;
 workspace.addEventListener('scroll',()=>{
  if(!cards.length)return;
  clearTimeout(scrollTimer);
- scrollTimer=setTimeout(()=>{
+ scrollTimer=setTimeout(function settle(){
+  if(window.fieldTouchActive?.()){scrollTimer=setTimeout(settle,90);return}
   const target=activeCardAtCenter();
   if(target)activate(target);
   for(const c of cards){
@@ -249,6 +251,22 @@ const zoom=document.getElementById('zoom');
 // A user zoom (including pen/finger pinch) calls the existing render().
  // Rebuild all page card dimensions together after that render settles.
  let zoomRefreshTimer=null;
+ // Preserve the active canvas and pointer capture throughout touch zoom.
+ window.resizeTouchPages=()=>{
+   if(!cards.length||changeInProgress||!cards[page-1]?.slot.contains(paper))return;
+   clearTimeout(zoomRefreshTimer);
+   viewportScale=scale;
+   let widest=0;
+   for(const c of cards){
+     const w=Math.ceil(c.unitW*scale),h=Math.ceil(c.unitH*scale);
+     widest=Math.max(widest,w);
+     c.zoom=scale;c.loaded=false;
+     c.slot.style.width=c.preview.style.width=w+'px';
+     c.slot.style.height=c.preview.style.height=h+'px';
+   }
+   stack.style.width=Math.max(workspace.clientWidth,widest+32)+'px';
+   workspace.dispatchEvent(new Event('scroll'));
+ };
  const originalContinuousRender=render;
  render=async function(){
    const result=await originalContinuousRender();
