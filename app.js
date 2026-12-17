@@ -268,8 +268,11 @@ async function load(data,name,notify){
  const oldName=$('filename').textContent,oldStart=$('newTabStart').hidden;
  const oldEmpty=$('empty').style?.display,oldPaper=$('paper').style?.display;
  document.body.classList.add('openingPDF');
- window.__surveyPdfLoading=true;window.invalidateMobileShare?.();say('PDFを読み込んでいます…');try{await surveyStage('1/3　図面と編集情報を確認中…',notify);
+ window.__surveyPdfLoading=true;window.invalidateMobileShare?.();say('PDFを読み込んでいます…');try{await surveyStage(data?.byteLength>=8388608
+   ? '1/3　大容量PDF（'+(data.byteLength/1048576).toFixed(1)+' MiB）の図面・添付を確認中…'
+   : '1/3　図面と編集情報を確認中…',notify);
  const original=ArrayBuffer.isView(data)?new Uint8Array(data):new Uint8Array(data).slice();
+ reuse.onLargeProject=()=>surveyStage('1/3　添付を取得しました。再編集情報を解析中…',notify);
  const embedded=await extractEmbeddedProject(original,reuse);
  await surveyStage(embedded?'2/3　書き込みを復元中…':'2/3　図面を表示中…',notify);
  if(embedded){await restoreProject(embedded,firstRender);$('filename').textContent=name;await surveyStage('3/3　写真とメモを確認中…',notify);await window.surveyPDFLoaded?.(embedded);const total=Object.values(items).reduce((n,a)=>n+a.length,0);say('再編集データを復元：全体'+total+'件。このページ'+list().length+'件。編集できるページを確認してください。');return true}const next=reuse.doc||await pdfjsLib.getDocument({data:original.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;sources=[{bytes:original,doc:next}];reuse.doc=null;pageEntries=Array.from({length:next.numPages},(_,i)=>({id:newPageId(),source:0,index:i+1,rotation:0}));doc=pageFacade();bytes=original;pageChecks.clear();page=1;items={};history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=name;$('save').disabled=false;$('newTabStart').hidden=true;await firstRender();if(!$('pagePanel').hidden)await refreshPageGrid();await surveyStage('3/3　写真とメモを確認中…',notify);await window.surveyPDFLoaded?.(null);say('再編集データが見つかりません。PDFに焼き付いた以前の文字・線は個別に選択できません。');return true}catch(e){console.error('Editable PDF load failed:',e);say('PDFの読込・再編集情報の復元に失敗しました：'+e.message+'。元のファイルは変更していません。');return false}finally{
@@ -681,10 +684,45 @@ async function prepareSource(data,owned=false){const b=owned?data:new Uint8Array
 $('addPDF').onclick=()=>{if(doc)$('appendFile').click();else say('先にPDFを開いてください。')};
 $('appendFile').onchange=async ev=>{const files=[...ev.target.files];ev.target.value='';if(!files.length)return;await runPageEdit(async()=>{const incoming=[];for(const f of files)incoming.push(await prepareSource(await f.arrayBuffer()));snapshot();for(const s of incoming){const idx=sources.push(s)-1;for(let i=1;i<=s.doc.numPages;i++)pageEntries.push({id:newPageId(),source:idx,index:i,rotation:0})}},'別のPDFを末尾に追加しました。前へ・後へで並べ替えできます。')};
 $('blankPage').onclick=()=>runPageEdit(async()=>{const pdf=await PDFLib.PDFDocument.create();const e=pageEntries[page-1];pdf.addPage(e.rotation%180?[e.h,e.w]:[e.w,e.h]);const s=await prepareSource(await pdf.save());snapshot();const idx=sources.push(s)-1;pageEntries.splice(page,0,{id:newPageId(),source:idx,index:1,rotation:0})},'表示中のページの後に空白ページを追加しました。');
-async function buildEditedPDF(entries,embedEditable=false){const pdf=await PDFLib.PDFDocument.create(),loaded=new Map();for(const e of entries){if(!loaded.has(e.source))loaded.set(e.source,await PDFLib.PDFDocument.load(sources[e.source].bytes));const [p]=await pdf.copyPages(loaded.get(e.source),[e.index-1]);pdf.addPage(p);const annotations=items[e.id]||[];if(annotations.length){const view=(await sources[e.source].doc.getPage(e.index)).getViewport({scale:1});const c=document.createElement('canvas');let png;try{c.width=Math.ceil(view.width*2);c.height=Math.ceil(view.height*2);const g=c.getContext('2d');g.scale(2,2);for(const o of annotations){if(o.type==='image'){const im=imageFor(o.src);if(!im.complete)await new Promise((r,j)=>{im.addEventListener('load',r,{once:true});im.addEventListener('error',j,{once:true})})}paint(g,o)}png=await pdf.embedPng(c.toDataURL('image/png'))}finally{c.width=1;c.height=1}const angle=((p.getRotation().angle%360)+360)%360,[left,bottom,right,top]=view.viewBox,W=right-left,H=top-bottom;
+// Scan rendered alpha, including antialiasing and rotated text, in bounded strips.
+function saveInkBounds(c,g){
+ const w=c.width,h=c.height,full={x:0,y:0,w,h,width:w,height:h};
+ if(!g.getImageData||w*h<512000)return full;
+ let l=w,r=-1,t=h,b=-1;
+ try{
+  for(let y=0;y<h;y+=96){
+   const rows=Math.min(96,h-y),a=g.getImageData(0,y,w,rows).data;
+   for(let j=0;j<rows;j++){
+    const offset=j*w*4+3;
+    let x=0;while(x<w&&!a[offset+x*4])x++;
+    if(x===w)continue;
+    l=Math.min(l,x);t=Math.min(t,y+j);b=y+j;
+    x=w-1;while(x>r&&!a[offset+x*4])x--;r=Math.max(r,x);
+   }
+  }
+ }catch{return full}
+ if(r<0)return full;
+ l=Math.max(0,l-3);t=Math.max(0,t-3);
+ const width=Math.min(w,r+4)-l,height=Math.min(h,b+4)-t;
+ if(width*height>w*h*.75)return full;
+ const pixels=g.getImageData(l,t,width,height);
+ c.width=width;c.height=height;c.getContext('2d').putImageData(pixels,0,0);
+ return {x:l,y:t,w,h,width,height};
+}
+function positionInk(pos,angle,box){
+ const u=pos.width/box.w,v=pos.height/box.h;
+ const dx=box.x*u,dy=(box.h-box.y-box.height)*v;
+ const [x,y]=angle===90?[-dy,dx]:angle===180?[-dx,-dy]:angle===270?[dy,-dx]:[dx,dy];
+ return {x:pos.x+x,y:pos.y+y,width:box.width*u,height:box.height*v};
+}
+async function saveProgress(label){
+ $('surveyProgress').textContent=label;
+ await new Promise(resolve=>setTimeout(resolve,20));
+}
+async function buildEditedPDF(entries,embedEditable=false,progress=null){let done=0,last=0;const pdf=await PDFLib.PDFDocument.create(),loaded=new Map();for(const e of entries){done++;if(progress&&(!last||Date.now()-last>100)){await progress("図面を作成中　"+done+" / "+entries.length+" ページ");last=Date.now()}if(!loaded.has(e.source))loaded.set(e.source,await PDFLib.PDFDocument.load(sources[e.source].bytes));const [p]=await pdf.copyPages(loaded.get(e.source),[e.index-1]);pdf.addPage(p);const annotations=items[e.id]||[];if(annotations.length){const view=(await sources[e.source].doc.getPage(e.index)).getViewport({scale:1});const c=document.createElement('canvas');let png,box;try{c.width=Math.ceil(view.width*2);c.height=Math.ceil(view.height*2);const g=c.getContext('2d');g.scale(2,2);for(const o of annotations){if(o.type==='image'){const im=imageFor(o.src);if(!im.complete)await new Promise((r,j)=>{im.addEventListener('load',r,{once:true});im.addEventListener('error',j,{once:true})})}paint(g,o)}box=saveInkBounds(c,g);png=await pdf.embedPng(c.toBlob?await new Promise((resolve,reject)=>c.toBlob(b=>b?b.arrayBuffer().then(resolve,reject):reject(Error('画像の作成に失敗しました')),'image/png')):c.toDataURL('image/png'))}finally{c.width=1;c.height=1}const angle=((p.getRotation().angle%360)+360)%360,[left,bottom,right,top]=view.viewBox,W=right-left,H=top-bottom;
  // Match the effective PDF.js view (including non-zero origin) before applying editor rotation.
  const pos=angle===90?{x:right,y:bottom,width:H,height:W}:angle===180?{x:right,y:top,width:W,height:H}:angle===270?{x:left,y:top,width:H,height:W}:{x:left,y:bottom,width:W,height:H};
- p.drawImage(png,{...pos,rotate:PDFLib.degrees(angle)})}p.setRotation(PDFLib.degrees((p.getRotation().angle+e.rotation)%360))}if(embedEditable){const project=makeProject();await pdf.attach(new TextEncoder().encode(JSON.stringify(project)),'kantan-edit-data.json',{mimeType:'application/json',description:'Editable annotations and source PDFs'});}return pdf.save({useObjectStreams:false})}
+ p.drawImage(png,{...positionInk(pos,angle,box),rotate:PDFLib.degrees(angle)})}p.setRotation(PDFLib.degrees((p.getRotation().angle+e.rotation)%360))}if(embedEditable){if(progress)await progress('写真と再編集情報をまとめています…');const project=makeProject();await pdf.attach(new TextEncoder().encode(JSON.stringify(project)),'kantan-edit-data.json',{mimeType:'application/json',description:'Editable annotations and source PDFs'});}if(progress)await progress("PDFを書き出しています…");return pdf.save({useObjectStreams:false})}
 /* v1.4.90: iOS single Save workflow. Prepare and validate the PDF before
  * showing the existing save-name dialog. The confirm tap invokes navigator.share
  * immediately, keeping the user-activation required by iPad Safari. No second
@@ -717,7 +755,18 @@ function choosePDFName(defaultName,shareBytes=null){return new Promise(resolve=>
 const isIOSPDFSave=/(iPad|iPhone|iPod)/i.test(navigator.userAgent)||
  (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 async function savePDFAs(data,name){if(window.showSaveFilePicker){try{document.documentElement.style.cursor='auto';document.body.style.cursor='auto';if(typeof canvas!=='undefined'&&canvas)canvas.style.cursor='auto';const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'PDF',accept:{'application/pdf':['.pdf']}}]});const writable=await handle.createWritable();await writable.write(new Blob([data],{type:'application/pdf'}));await writable.close();return 'saved'}catch(e){if(e.name==='AbortError')return 'cancelled';console.warn('Save picker unavailable, using download',e)}finally{document.documentElement.style.cursor='';document.body.style.cursor='';if(typeof canvas!=='undefined'&&canvas)canvas.style.cursor='default'}}download(data,name);return 'downloaded'}
-async function saveDocument(extract){if(!doc||pageBusy||rendering)return;const entries=extract?requireTargets():pageEntries;if(!entries.length)return;const defaultName=$('filename').textContent.replace(/\.pdf$/i,'')+(extract?'_選択ページ.pdf':'_編集済み.pdf');let name=isIOSPDFSave?null:await choosePDFName(defaultName);if(!isIOSPDFSave&&!name)return;pageBusy=true;$('save').disabled=true;say('PDFを保存しています…');try{if(!extract)await window.surveyPreparePDFSave?.();const data=await buildEditedPDF(entries,!extract);if(!extract){const recovered=await extractEmbeddedProject(new Uint8Array(data));
+async function saveDocument(extract){if(!doc||pageBusy||rendering)return;const entries=extract?requireTargets():pageEntries;if(!entries.length)return;const defaultName=$('filename').textContent.replace(/\.pdf$/i,'')+(extract?'_選択ページ.pdf':'_編集済み.pdf');let name=isIOSPDFSave?null:await choosePDFName(defaultName);if(!isIOSPDFSave&&!name)return;pageBusy=true;$('save').disabled=true;say('PDFを保存しています…');try{await saveProgress('保存の準備中…');if(!extract)await window.surveyPreparePDFSave?.();const data=await buildEditedPDF(entries,!extract,saveProgress);if(!extract){
+ await saveProgress('ページ・元図面・写真・注記を照合中…');
+ const check=pdfjsLib.getDocument({data:data.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'});
+ let recovered;
+ try{
+  const pdf=await check.promise;
+  if(pdf.numPages!==pageEntries.length)throw Error('保存PDFのページ数が一致しません。');
+  const a=Object.values(await pdf.getAttachments()||{}).find(a=>a?.filename?.endsWith('kantan-edit-data.json'));
+  if(!a?.content?.length||a.content.length>180000000)throw Error('再編集データのサイズまたは添付が不正です');
+  recovered=JSON.parse(new TextDecoder().decode(a.content));
+ }finally{await check.destroy()}
+
 if(!recovered||recovered.format!=='kantan-pdf-project'||!Array.isArray(recovered.pageEntries)||recovered.pageEntries.length!==pageEntries.length||JSON.stringify(recovered.annotationsByPage)!==JSON.stringify(items)||JSON.stringify(recovered.pageEntries)!==JSON.stringify(pageEntries)||JSON.stringify(recovered.surveyData??null)!==JSON.stringify(window.surveyPDFExport?.()??null))throw Error('保存PDF内の調査写真・コメントを検証できませんでした。保存を中止しました。');
 // v1.4.66: Verify every page, source PDF and annotation count before allowing a download.
 // A visually rendered page does not prove that its underlying editable data survived.
@@ -726,12 +775,7 @@ for(const entry of pageEntries){
  const expected=items[entry.id]||[],actual=recovered.annotationsByPage?.[entry.id]||[];
  if(!Array.isArray(actual)||expected.length!==actual.length)throw Error('ページ '+(pageEntries.indexOf(entry)+1)+' の編集オブジェクト数が一致しません。保存を中止しました。');
 }
-const checkPdf=await pdfjsLib.getDocument({data:new Uint8Array(data).slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;
-try{
- if(checkPdf.numPages!==pageEntries.length)throw Error('保存PDFのページ数が一致しません。');
- const checkAttachments=await checkPdf.getAttachments();
- if(!checkAttachments||!Object.values(checkAttachments).some(a=>a?.filename?.endsWith('kantan-edit-data.json')))throw Error('再編集情報がPDFに添付されていません。');
-}finally{await checkPdf.destroy()}}if(isIOSPDFSave){
+} $('surveyProgress').textContent='';if(isIOSPDFSave){
  const testFile=new File([data],defaultName,{type:'application/pdf'});
  if(typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[testFile]})){
   const shareResult=await choosePDFName(defaultName,data);
@@ -744,7 +788,7 @@ try{
  name=await choosePDFName(defaultName);
  if(!name)return;
 }
-const outcome=await savePDFAs(data,name);if(outcome==='cancelled'){say('保存を取り消しました。');return}if(!extract){if(outcome==='saved'){dirty=false;history=[];$('filename').textContent=name}else{say('PDFをダウンロードしました。保存完了を確認してください。');return}}say(extract?'選択ページを保存しました。':'再編集情報付きPDFを保存しました。アプリを再起動しても編集できます。')}catch(e){say('保存できませんでした：'+e.message)}finally{pageBusy=false;$('save').disabled=false}}
+const outcome=await savePDFAs(data,name);if(outcome==='cancelled'){say('保存を取り消しました。');return}if(!extract){if(outcome==='saved'){dirty=false;history=[];$('filename').textContent=name}else{say('PDFをダウンロードしました。保存完了を確認してください。');return}}say(extract?'選択ページを保存しました。':'再編集情報付きPDFを保存しました。アプリを再起動しても編集できます。')}catch(e){say('保存できませんでした：'+e.message)}finally{$('surveyProgress').textContent='';pageBusy=false;$('save').disabled=false}}
 $('extractPages').onclick=()=>saveDocument(true);
 // Block document mutations while asynchronous page work or export is in progress.
 for(const event of ['click','change','pointerdown'])document.addEventListener(event,e=>{if(pageBusy&&!e.target.closest('#saveNameDialog')){e.preventDefault();e.stopImmediatePropagation()}},true);
@@ -779,7 +823,12 @@ let objectClipboardChannel=null;
 try{objectClipboardChannel=new BroadcastChannel('kantan-pdf-object-clipboard-v1');objectClipboardChannel.onmessage=event=>{const data=event.data;if(data?.kind==='request'){if(objectClipboard)objectClipboardChannel.postMessage({kind:'copy',object:objectClipboard});return}if(data?.kind==='copy'&&validClipboardPayload(data.object)){objectClipboard=cloneObject(data.object);clipboardStorageSynced=false;pasteSerial=0;if(!$('objectMenu').hidden)$('pasteObject').disabled=false}};objectClipboardChannel.postMessage({kind:'request'})}catch{}
 
 // Editable PDF and standalone project support. Source pages are stored separately to prevent flattening twice.
-function bytesToBase64(arr){let out='';for(let i=0;i<arr.length;i+=32768)out+=String.fromCharCode(...arr.subarray(i,i+32768));return btoa(out)}
+function bytesToBase64(arr){
+ if(typeof arr.toBase64==='function')return arr.toBase64();
+ const parts=[];
+ for(let i=0;i<arr.length;i+=24576)parts.push(btoa(String.fromCharCode.apply(null,arr.subarray(i,i+24576))));
+ return parts.join('');
+}
 async function base64ToBytes(str){ if(typeof str!=='string'||str.length>180000000)throw Error('PDFデータが不正です'); const step=4194304; if(str.length>step&&/[\t\n\f\r ]/.test(str))str=str.replace(/[\t\n\f\r ]/g,''); if(str.length>step&&str.slice(0,-2).includes('='))throw Error('PDFデータが不正です'); let out,offset=0; for(let pos=0;pos<str.length;pos+=step){ const bin=atob(str.slice(pos,pos+step)); if(!pos){ if(!bin.startsWith('%PDF-'))throw Error('PDF形式ではありません'); const padding=str.endsWith('==')?2:str.endsWith('=')?1:0; out=new Uint8Array(str.length<=step?bin.length:Math.floor(str.length*3/4)-padding); } for(let i=0;i<bin.length;i++)out[offset++]=bin.charCodeAt(i); if(str.length>step)await new Promise(resolve=>setTimeout(resolve,0)); } if(!out||offset!==out.length)throw Error('PDF形式ではありません'); return out }
 function makeProject(){return {format:'kantan-pdf-project',schemaVersion:2,originalPdfName:$('filename').textContent,sourcePDFs:sources.map(s=>bytesToBase64(s.bytes)),pageEntries:pageEntries.map(e=>({...e})),annotationsByPage:JSON.parse(JSON.stringify(items)),currentPage:page,zoom:Number($('zoom').value),savedAt:new Date().toISOString(),...(window.surveyPDFExport?{surveyData:window.surveyPDFExport()}: {})}}
 async function extractEmbeddedProject(data,reuse){
@@ -787,17 +836,30 @@ async function extractEmbeddedProject(data,reuse){
   // Transfer ownership only to an opening editor. Save checks still destroy their probe.
   let probe=null, pdfjsError=null;
   try{
-    probe=await pdfjsLib.getDocument({data:data.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;
+    const opening= pdfjsLib.getDocument({data:data.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'});
+    try{probe=await opening.promise}
+    catch(error){
+      // A rejected open has no document proxy to release in finally.
+      try{await opening.destroy?.()}catch(cleanupError){console.warn('PDF open cleanup failed',cleanupError)}
+      throw error
+    }
+    // Give pending UI work a turn around large attachment reads during opening.
+    const largeOpen=reuse && data.byteLength>=8388608;
+    if(largeOpen)await new Promise(resolve=>setTimeout(resolve,0));
     const attachments=await probe.getAttachments();
+
     const entry=attachments&&Object.entries(attachments).find(([key,a])=>
       key.endsWith('kantan-edit-data.json')||a?.filename?.endsWith('kantan-edit-data.json'));
     if(entry){
       const raw=entry[1].content;
       if(!raw||raw.length>180000000)throw Error('再編集データのサイズが不正です');
+      if(raw.length>=8388608 && reuse?.onLargeProject)await reuse.onLargeProject();
+      else if(largeOpen)await new Promise(resolve=>setTimeout(resolve,10));
       const project=JSON.parse(new TextDecoder().decode(raw));
       if(project?.format!=='kantan-pdf-project')throw Error('再編集情報の形式が不正です');
       return project;
     }
+    if(largeOpen && attachments)await new Promise(resolve=>setTimeout(resolve,10));
     if(reuse){reuse.doc=probe;probe=null}
   }catch(e){pdfjsError=e;console.warn('PDF.js attachment read failed',e)}
   finally{if(probe)await probe.destroy()}

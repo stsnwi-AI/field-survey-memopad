@@ -215,10 +215,39 @@ body .tab-wrap .tab[data-state=busy]::before{content:"読込中 ";font-size:11px
 body .tab-wrap .tab[data-state=error]::before{content:"失敗 ";color:#ac3027;font-weight:bold}
 body .tab-wrap .tab[data-state=busy][data-progress]::before{content:attr(data-progress) " ";flex:none;white-space:nowrap;margin-right:3px;font-variant-numeric:tabular-nums}
 body .tab-wrap .tab[data-state=busy][data-slow]::before{content:attr(data-progress) " ";color:#754000;-webkit-text-fill-color:#754000;background:#fff1cb;border-radius:4px;padding:1px 3px;margin-right:3px}
+#pdfWaiting[hidden]{display:none!important}
+#pdfWaiting{order:1;display:flex;flex:none;align-items:center;gap:8px;padding:3px 8px;background:#edf6fa;color:#133949;font-size:13px}
+#pdfWaiting strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+#waitingList{min-width:0;display:flex;gap:6px;overflow-x:auto}
+#waitingList button{display:flex;align-items:center;gap:8px;flex:none;max-width:min(275px,65vw);min-height:40px;padding:5px 9px;border-color:#92b5c7}
+#waitingList span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#waitingList small{flex:none;font:600 11px/1.25 system-ui;color:#24536a;font-variant-numeric:tabular-nums}
+#waitingList b{flex:none;color:#922132}
+@media(pointer:coarse){#waitingList button{min-height:44px}}
+#findWaiting{flex:none;min-height:44px;font-weight:700;color:#075b58;border-color:#6ba5a1}
+#queueDialog{width:min(540px,94vw);max-height:90dvh;padding:14px;border:1px solid #a8becb;border-radius:14px;color:#133949;background:#fff}
+#queueDialog::backdrop{background:#0a283e80}
+#queueDialog .qbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#queueDialog button{min-height:44px;flex:none}
+#queueDialog button:disabled{opacity:.5}
+#queueQuery{width:100%;min-height:44px;margin:10px 0;padding:8px;border:1px solid #7799ad;border-radius:7px;font-size:16px}
+#queueRows{overflow:auto;max-height:44dvh;overscroll-behavior:contain}
+#queueRows .qbar{border-top:1px solid #d7e5eb;padding:7px 0;font-size:14px;overflow-wrap:anywhere}
+#queueRows button{color:#97283a;border-color:#ddb4bb}
+#queueDialog small{display:block;color:#476478;margin-bottom:3px}
+#queueRange{font-size:13px}
 </style><body>
-<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.114 ／図面ごとに編集状態を保持</small></div>
+<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.124 ／図面ごとに編集状態を保持</small></div>
 <div class="actions"><label class="add" for="addFiles">＋ PDFを追加<input id="addFiles" type="file" accept="application/pdf,.pdf" multiple></label></div></header>
 <nav id="tabs" role="tablist" aria-label="開いているPDF"></nav>
+<section id="pdfWaiting" aria-label="読込待ち" hidden><strong id="waitingCount" role="status"></strong><button id="findWaiting" type="button" hidden aria-haspopup="dialog">検索</button><div id="waitingList"></div></section>
+<dialog id="queueDialog" aria-labelledby="queueTitle">
+<div class="qbar"><strong id="queueTitle">読込待ちを検索</strong><button id="queueClose" type="button">閉じる</button></div>
+<input type="search" id="queueQuery" aria-label="ファイル名または受付番号" placeholder="ファイル名 または 受付番号（例 #25）" autofocus>
+<small>新しい受付順・読込開始前の図面のみ</small>
+<div id="queueRows"></div>
+<div class="qbar"><button type="button" id="queuePrev">前へ</button><span id="queueRange" role="status"></span><button type="button" id="queueNext">次へ</button></div>
+</dialog>
 <main id="workspace"><div id="empty" class="home-welcome">
 <div class="home-welcome-card"><div class="hero-art" aria-hidden="true"><svg viewBox="0 0 440 224" role="img" focusable="false" xmlns="http://www.w3.org/2000/svg">
 <rect x="6" y="8" width="428" height="207" rx="8" fill="#e1eaee" stroke="#91aebc" stroke-width="2"/>
@@ -358,7 +387,7 @@ function readSurveyBytes(file,onProgress,owner){
        frameTimer=setTimeout(()=>reject(new Error('読み込みタイムアウト')),30000);
        frame.addEventListener('load',()=>{clearTimeout(frameTimer);resolve()},{once:true});
        frame.addEventListener('error',()=>{clearTimeout(frameTimer);reject(new Error('編集画面が開けません'))},{once:true});
-       frame.src='index.html?workspacePane=1&build=14114dev&tab='+encodeURIComponent(id);
+       frame.src='index.html?workspacePane=1&build=14123dev&tab='+encodeURIComponent(id);
      })]);
      if(!documents.includes(doc))return;
      if(typeof frame.contentWindow.load!=='function')throw new Error('PDF編集機能が読み込めません');
@@ -409,7 +438,7 @@ function readSurveyBytes(file,onProgress,owner){
        timer=setTimeout(()=>reject(new Error('読み込みタイムアウト')),30000);
        frame.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});
        frame.addEventListener('error',()=>reject(new Error('編集画面を読み込めません')),{once:true});
-       frame.src='index.html?workspacePane=1&build=14114dev&tab='+encodeURIComponent(id);
+       frame.src='index.html?workspacePane=1&build=14123dev&tab='+encodeURIComponent(id);
      })]);
      if(!documents.includes(doc))return;
      const editor=frame.contentWindow;
@@ -442,10 +471,7 @@ function readSurveyBytes(file,onProgress,owner){
      if(e.data.type!=='handoff-project')return;
      received=true;clearInterval(requestTimer);
      const revision=selectionRevision;
-     const payload=e.data.payload;
-     pdfQueue=pdfQueue.then(()=>appendTransferredProject(payload,revision))
-       .catch(err=>setStatus('編集中PDFの引継ぎに失敗しました：'+err.message));
-     try{await pdfQueue}
+     try{await enqueuePDF(e.data.payload,revision,true)}
      finally{handoffChannel.close()}
    };
    handoffChannel.postMessage({type:'handoff-ready',token:handoffToken});
@@ -458,20 +484,147 @@ function readSurveyBytes(file,onProgress,owner){
  const pendingFiles=new Set();
  let selectionRevision=0;
  const slowNotice='PDFの処理に時間がかかっています。別のタブに移れます。中止する場合は保存状態を確認して対象タブの×を押してください。';
- input.addEventListener('change',async e=>{
-   const files=Array.from(e.target.files||[]);input.value='';
-   const revision=selectionRevision;
-   for(const file of files){
-     if(pendingFiles.has(file))continue;
-     pendingFiles.add(file);
-     pdfQueue=pdfQueue.then(()=>appendPDF(file,revision))
-       .catch(()=>setStatus(file.name+' の読み込みに失敗しました'))
-       .finally(()=>pendingFiles.delete(file));
+ const waiting=document.getElementById?.('pdfWaiting'),waitingList=document.getElementById?.('waitingList'),waitingCount=document.getElementById?.('waitingCount');
+ const jobs=new Set();
+ const part=id=>document.getElementById?.(id);
+ const finder=part('findWaiting'),panel=part('queueDialog'),query=part('queueQuery'),rows=part('queueRows');
+ let offset=0;
+ const pageSize=20;
+ function describeJob(job){
+   const bytes=!job.transfer&&Number.isSafeInteger(job.value.size)?job.value.size:null;
+   const size=bytes===null?'':bytes<1024?bytes+' B':bytes<1048576?Math.ceil(bytes/1024)+' KB':(bytes/1048576).toFixed(1)+' MB';
+   const id='受付'+job.receipt;
+   return {id,size,detail:id+(job.transfer?'・引継ぎ':size?'・'+size:'')};
+ }
+ function cancelWaiting(job){
+   if(!jobs.has(job))return;
+   if(!confirm(describeJob(job).detail+'\n「'+job.name+'」の読込待ちだけを取り消しますか？元の図面は残ります。'))return;
+   if(!jobs.delete(job))return;
+   unlisted.delete(job);
+   if(!job.transfer)pendingFiles.delete(job.value);
+   job.value=null;job.cancel?.();job.button?.remove();showCount();
+ }
+ let composing=false,lastInput="",generation=0;
+ function refreshFinder(){
+   if(!panel?.open)return;
+   if(!jobs.size){panel.close();return}
+   if(composing)return;
+   const version=++generation;
+   lastInput=query.value;
+   const q=query.value.trim().normalize('NFKC').toLowerCase();
+   const num=q.match(/^(?:#|受付)\s*(\d+)$/);
+   const hits=Array.from(jobs).reverse().filter(j=>num?j.receipt===Number(num[1]):!q||String(j.name).normalize('NFKC').toLowerCase().includes(q)||String(j.receipt)===q);
+   offset=Math.min(offset,Math.max(0,Math.floor((hits.length-1)/pageSize)*pageSize));
+   const fragment=document.createDocumentFragment();
+   for(const job of hits.slice(offset,offset+pageSize)){
+     const row=document.createElement('div'),text=document.createElement('div'),meta=document.createElement('small'),button=document.createElement('button');
+     row.className='qbar';meta.textContent=describeJob(job).detail;
+     text.append(meta,String(job.name));button.type='button';button.textContent='取消';
+     button.setAttribute('aria-label',meta.textContent+' '+job.name+' の読込待ちを取り消す');
+     button.addEventListener('click',()=>{if(panel.open&&!composing&&version===generation)cancelWaiting(job)});
+     row.append(text,button);fragment.append(row);
    }
-   await pdfQueue;
+   rows.replaceChildren(fragment);
+   part('queuePrev').disabled=offset===0;part('queueNext').disabled=offset+pageSize>=hits.length;
+   part('queueRange').textContent=hits.length?(offset+1)+'〜'+Math.min(offset+pageSize,hits.length)+' / '+hits.length+'件':'該当なし';
+ }
+ if(finder&&panel?.showModal){
+   finder.hidden=false;
+   finder.onclick=()=>{composing=false;query.value='';offset=0;panel.showModal();refreshFinder();rows.scrollTop=0};
+   part('queueClose').onclick=()=>panel.close();
+   panel.addEventListener('close',()=>{if(panel.open)return;composing=false;clearTimeout(refreshTimer);refreshTimer=null;rows.replaceChildren();query.value=''});
+   function beginComposition(){
+     if(composing||!panel.open)return;
+     composing=true;rows.replaceChildren();
+     part('queuePrev').disabled=part('queueNext').disabled=true;
+     part('queueRange').textContent='入力中…';
+   }
+   function searchWaiting(){offset=0;refreshFinder();rows.scrollTop=0}
+   query.oncompositionstart=beginComposition;
+   query.oncompositionend=()=>{if(composing){composing=false;searchWaiting()}};
+   query.oninput=e=>{
+     if(e?.isComposing){beginComposition();return}
+     if(!composing&&query.value!==lastInput)searchWaiting();
+   };
+   part('queuePrev').onclick=()=>{offset=Math.max(0,offset-pageSize);refreshFinder();rows.scrollTop=0};
+   part('queueNext').onclick=()=>{offset+=pageSize;refreshFinder();rows.scrollTop=0};
+ }
+ let receipt=0;
+ let refreshTimer=null;
+ function showCount(defer=false){
+   if(!waiting)return;
+   waiting.hidden=!jobs.size;
+   waitingCount.textContent=jobs.size?'待機 '+jobs.size+'件':'';
+   if(!panel?.open)return;
+   if(defer&&jobs.size){
+     if(refreshTimer===null)refreshTimer=setTimeout(()=>{refreshTimer=null;refreshFinder()},80);
+   }else{
+     clearTimeout(refreshTimer);refreshTimer=null;refreshFinder();
+   }
+ }
+ const unlisted=new Set();
+ let waitingTimer=null;
+ function drawWaitingBatch(){
+   if(waitingTimer!==null||!unlisted.size)return;
+   const batch=document.createDocumentFragment?.();
+   let count=0;
+   for(const job of unlisted){
+     unlisted.delete(job);
+     addWaitingButton(job,batch);
+     if(++count===24)break;
+   }
+   if(batch)waitingList.append(batch);
+   if(unlisted.size)waitingTimer=setTimeout(()=>{waitingTimer=null;drawWaitingBatch()},0);
+ }
+ function addWaitingButton(job,batch){
+     const {name,value,transfer}=job;
+
+     const button=document.createElement('button'),label=document.createElement('span'),cancel=document.createElement('b');
+     const ticket=document.createElement('small');
+     const {id,size,detail}=describeJob(job);
+     ticket.textContent=id;
+     button.type='button';button.title=name;label.textContent=(transfer?'引継ぎ・':'')+name;
+     if(size)ticket.append(document.createElement('br'),size);
+     cancel.textContent='取消';button.append(ticket,label,cancel);
+     button.setAttribute('aria-label',detail+' '+name+' の読込待ちを取り消す');
+     button.addEventListener('click',()=>{cancelWaiting(job)});
+     job.button=button;(batch||waitingList).append(button);
+   }
+
+ function enqueuePDF(value,revision,transfer=false,batch=null){
+   if(!transfer&&pendingFiles.has(value))return pdfQueue;
+   if(!transfer)pendingFiles.add(value);
+   const name=transfer?(value?.project?.originalPdfName||'編集中のPDF'):value.name;
+   const job={value,revision,transfer,name};
+   const cancelled=transfer?new Promise(resolve=>{job.cancel=resolve}):null;
+   jobs.add(job);
+   if(waitingList){
+     job.receipt=++receipt;
+     unlisted.add(job);
+     if(!batch){showCount();drawWaitingBatch()}
+   }
+   pdfQueue=pdfQueue.then(()=>startQueuedPDF(job));
+   return transfer?Promise.race([pdfQueue,cancelled]):pdfQueue;
+ }
+ async function startQueuedPDF(job){
+   if(!jobs.delete(job))return;
+   unlisted.delete(job);
+   if(!unlisted.size&&waitingTimer!==null){clearTimeout(waitingTimer);waitingTimer=null}
+   job.button?.remove();showCount(true);
+   try{
+     if(job.transfer)await appendTransferredProject(job.value,job.revision);
+     else await appendPDF(job.value,job.revision);
+   }catch(err){setStatus(job.name+' の読み込みに失敗しました：'+err.message)}
+   finally{if(!job.transfer)pendingFiles.delete(job.value);job.value=null}
+ }
+ input.addEventListener('change',e=>{
+   const files=Array.from(e.target.files||[]);input.value='';
+   for(const file of files)enqueuePDF(file,selectionRevision,false,true);
+   if(files.length){showCount();drawWaitingBatch()}
+   return pdfQueue;
  });
  window.addEventListener('beforeunload',e=>{
    if(documents.some(d=>{try{return d.frame.contentWindow?.dirty===true}catch{return false}})){e.preventDefault();e.returnValue=''}
  });
 })();
-</script><script src="app-version.js?v=1.4.114"></script></body></html>
+</script><script src="app-version.js?v=1.4.124"></script></body></html>
