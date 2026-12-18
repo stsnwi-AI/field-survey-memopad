@@ -343,7 +343,7 @@ $('imageFile').onchange=async e=>{
   say('画像の読み込みに失敗しました：'+error.message);
  }
 };
-function point(e){const r=canvas.getBoundingClientRect();return unturnPoint({x:(e.clientX-r.left)*(canvas.logicalW||canvas.width)/r.width/scale,y:(e.clientY-r.top)*(canvas.logicalH||canvas.height)/r.height/scale},pageEntries[page-1])}
+function point(e,r=canvas.getBoundingClientRect()){return unturnPoint({x:(e.clientX-r.left)*(canvas.logicalW||canvas.width)/r.width/scale,y:(e.clientY-r.top)*(canvas.logicalH||canvas.height)/r.height/scale},pageEntries[page-1])}
 // v1.4.65: Keep clicks usable at reduced zoom and for tiny saved pen strokes.
 function hitAnnotation(o,p){
  const b=bounds(o);
@@ -521,7 +521,27 @@ canvas.onpointerdown=e=>{if(e.button!==undefined&&e.button!==0)return;if(!doc||r
   working=JSON.parse(JSON.stringify(list()[selected]));
   if(grouped)dragGroup=grouped.map(i=>({i,original:JSON.parse(JSON.stringify(list()[i]))}));
   draw();return;
- }if(extend){const next=new Set(before);if(hit>=0){if(next.has(hit))next.delete(hit);else next.add(hit)}selectIndices([...next]);start=null;working=null;syncEditor();draw();return}if(hit<0)selectIndices([]);else if(!before.includes(hit))selectIndices([hit]);else selected=hit;if(selected>=0){working=JSON.parse(JSON.stringify(list()[selected]));if(selectionIndices().length>1)dragGroup=selectionIndices().map(i=>({i,original:JSON.parse(JSON.stringify(list()[i]))}))}syncEditor();draw();return}if(tool==='stamp'&&stampPreset){snapshot();const o={type:'stamp',x:start.x-stampPreset.w/2,y:start.y-(stampPreset.shape==='instruction-pin'?stampPreset.h:stampPreset.h/2),...stampPreset,color:currentColor};list().push(o);start=null;setTool('select',false);selectIndices([list().length-1]);syncEditor();draw();return}if(tool==='text'){const t=$('text').value;if(!t.trim()){say('文字入力欄に、追加する文字を入力してください。');return}snapshot();list().push({type:tool,x:start.x,y:start.y,text:t,size:currentTextSize,...textStyleControls('text'),color:currentColor});selected=-1;draw();return}if(tool==='image'&&!imgSource)return;if(['arrow','rect','ellipse'].includes(tool))start=snapVertexPoint(start);working={type:tool==='highlight'?'pen':tool,x:start.x,y:start.y,w:0,h:0,color:currentColor,src:tool==='image'?imgSource:undefined,points:tool==='pen'||tool==='highlight'?[start]:undefined,...(tool==='pen'?{lineWidth:1}:tool==='highlight'?{lineWidth:markerWidth,opacity:.3,markerStroke:true}:{})};selected=-1};
+ }if(extend){const next=new Set(before);if(hit>=0){if(next.has(hit))next.delete(hit);else next.add(hit)}selectIndices([...next]);start=null;working=null;syncEditor();draw();return}if(hit<0)selectIndices([]);else if(!before.includes(hit))selectIndices([hit]);else selected=hit;if(selected>=0){working=JSON.parse(JSON.stringify(list()[selected]));if(selectionIndices().length>1)dragGroup=selectionIndices().map(i=>({i,original:JSON.parse(JSON.stringify(list()[i]))}))}syncEditor();draw();return}if(tool==='stamp'&&stampPreset){snapshot();const o={type:'stamp',x:start.x-stampPreset.w/2,y:start.y-(stampPreset.shape==='instruction-pin'?stampPreset.h:stampPreset.h/2),...stampPreset,color:currentColor};list().push(o);start=null;setTool('select',false);selectIndices([list().length-1]);syncEditor();draw();return}if(tool==='text'){const t=$('text').value;if(!t.trim()){say('文字入力欄に、追加する文字を入力してください。');return}snapshot();list().push({type:tool,x:start.x,y:start.y,text:t,size:currentTextSize,...textStyleControls('text'),color:currentColor});selected=-1;draw();return}if(tool==='image'&&!imgSource)return;if(['arrow','rect','ellipse'].includes(tool))start=snapVertexPoint(start);working={type:tool==='highlight'?'pen':tool,x:start.x,y:start.y,w:0,h:0,color:currentColor,src:tool==='image'?imgSource:undefined,points:tool==='pen'||tool==='highlight'?[start]:undefined,...(tool==='pen'?{lineWidth:1}:tool==='highlight'?{lineWidth:markerWidth,opacity:.3,markerStroke:true}:{})};selected=-1;if(tool==='pen'){inkOwner={stroke:working,id:e.pointerId,kind:e.pointerType};requestInkDraw()}};
+// Keep the stroke owner outside the serialized annotation.
+let inkOwner=null;
+function ownsInk(e){return working && working===inkOwner?.stroke && e.pointerId===inkOwner.id}
+function appendInkSamples(e,p){
+ let batch;
+ try{batch=e.getCoalescedEvents?.()}catch{}
+ const pts=working.points;
+ function append(q){
+  const last=pts.at(-1);
+  if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&(last.x!==q.x||last.y!==q.y))pts.push(q);
+ }
+ if(batch?.length){
+  const rect=canvas.getBoundingClientRect();
+  for(const sample of batch)append(point(sample,rect));
+ }
+ append(p);
+}
+canvas.addEventListener('lostpointercapture',e=>{
+ if(e.pointerType==='pen'&&ownsInk(e)&&!canvas.hasPointerCapture(e.pointerId))finish(e);
+});
 let inkFrame=0;
 function requestInkDraw(){
  if(inkFrame)return;
@@ -531,7 +551,7 @@ canvas.onpointermove=e=>{if(!working||!start){if(tool==='select'&&selected>=0){c
  const indices=memoGroupSelection(),originals=Object.fromEntries(dragGroup.map(g=>[g.i,g.original]));
  memoTransform(indices,originals,dragHandle,p);draw();return;
 }
-if(dragGroup){const snapped=snapTranslation(dragGroup.map(g=>g.original),dx,dy,selectionIndices());for(const {i,original}of dragGroup)moveAnnotation(list()[i],original,snapped.dx,snapped.dy);draw();return}const o=list()[selected];if(dragHandle){if(dragHandle.key==='rotate'){const b=bounds(working),cx=b.x+b.w/2,cy=b.y+b.h/2;o.rotation=(working.rotation||0)+(Math.atan2(p.y-cy,p.x-cx)-Math.atan2(start.y-cy,start.x-cx))*180/Math.PI}else resizeAnnotation(o,working,dragHandle,vertexSnapEnabled&&!(working.rotation||0)&&['arrow','rect','ellipse'].includes(working.type)?snapVertexPoint(p,selectionIndices()):p);draw();return}const snapped=snapTranslation([working],dx,dy,selectionIndices());o.x=working.x+snapped.dx;o.y=working.y+snapped.dy;if(o.type==='pen')o.points=working.points.map(v=>({x:v.x+dx,y:v.y+dy}))}else if(tool==='pen'||tool==='highlight'){working.points.push(p);requestInkDraw();return;}else{const end=['arrow','rect','ellipse'].includes(tool)?snapVertexPoint(p):p;working.w=end.x-start.x;working.h=end.y-start.y}draw()};
+if(dragGroup){const snapped=snapTranslation(dragGroup.map(g=>g.original),dx,dy,selectionIndices());for(const {i,original}of dragGroup)moveAnnotation(list()[i],original,snapped.dx,snapped.dy);draw();return}const o=list()[selected];if(dragHandle){if(dragHandle.key==='rotate'){const b=bounds(working),cx=b.x+b.w/2,cy=b.y+b.h/2;o.rotation=(working.rotation||0)+(Math.atan2(p.y-cy,p.x-cx)-Math.atan2(start.y-cy,start.x-cx))*180/Math.PI}else resizeAnnotation(o,working,dragHandle,vertexSnapEnabled&&!(working.rotation||0)&&['arrow','rect','ellipse'].includes(working.type)?snapVertexPoint(p,selectionIndices()):p);draw();return}const snapped=snapTranslation([working],dx,dy,selectionIndices());o.x=working.x+snapped.dx;o.y=working.y+snapped.dy;if(o.type==='pen')o.points=working.points.map(v=>({x:v.x+dx,y:v.y+dy}))}else if(tool==='pen'||tool==='highlight'){if(tool==='pen'){if(!ownsInk(e))return;appendInkSamples(e,p)}else working.points.push(p);requestInkDraw();return;}else{const end=['arrow','rect','ellipse'].includes(tool)?snapVertexPoint(p):p;working.w=end.x-start.x;working.h=end.y-start.y}draw()};
 /* v1.4.75: Snap ONLY a sufficiently straight completed freehand/marker
  * stroke into a clean segment. Keep type 'pen', styling and PDF JSON schema.
  * Do not alter existing saved strokes, loops, corners or clearly curved paths. */
@@ -543,7 +563,8 @@ function straightenCompletedStroke(o){
  const first=pts[0],last=pts[pts.length-1];
  if(!pts.every(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)))return;
  const dx=last.x-first.x,dy=last.y-first.y,L=Math.hypot(dx,dy),z=Math.max(.25,scale);
- if(L<13/z)return;
+ // Preserve short handwriting strokes. Markers keep their original threshold.
+ if(L<(o.markerStroke?13:60)/z)return;
  const ux=dx/L,uy=dy/L;
  // Large waves are accepted while a C/U-shaped arc is left intact.
  const peakLimit=Math.min(44/z,Math.max(12/z,L*.28));
@@ -574,12 +595,15 @@ function straightenCompletedStroke(o){
  o.straightened=true;
 }
 function finish(e){
+ if(working&&working===inkOwner?.stroke&&e?.pointerId!=null&&!ownsInk(e))return;
+ inkOwner=null;
  if(inkFrame){cancelAnimationFrame(inkFrame);inkFrame=0}
  if(working&&start&&e?.type==='pointerup'&&Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)){
   const p=point(e);
   if(tool==='pen'||tool==='highlight'){
    const last=working.points?.at(-1);
-   if(last&&Math.hypot(last.x-p.x,last.y-p.y)>.5/Math.max(scale,.25))working.points.push(p);
+   if(tool==='pen')appendInkSamples(e,p);
+   else if(last&&Math.hypot(last.x-p.x,last.y-p.y)>.5/Math.max(scale,.25))working.points.push(p);
   }else if(['rect','ellipse','arrow','image'].includes(tool)){
    const end=['rect','ellipse','arrow'].includes(tool)?snapVertexPoint(p):p;
    working.w=end.x-start.x;working.h=end.y-start.y;
@@ -678,9 +702,25 @@ $('togglePages').onclick=async()=>{if(!doc){say('先にPDFを開いてくださ�
 $('checkAll').onclick=()=>{pageChecks=new Set(pageEntries.map(e=>e.id));for(const c of $('pageGrid').querySelectorAll('input'))c.checked=true;updateCheckCount()};$('uncheckAll').onclick=()=>{pageChecks.clear();for(const c of $('pageGrid').querySelectorAll('input'))c.checked=false;updateCheckCount()};
 function requireTargets(){const t=pageTargets();if(!t.length)say('ページのチェックを入れてから操作してください。');return t}
 $('rotatePages').onclick=()=>{const t=requireTargets();if(t.length)runPageEdit(()=>{snapshot();t.forEach(e=>e.rotation=(e.rotation+90)%360)},'選択したページを右に90°回転しました。書き込みも一緒に回転します。')};
-$('duplicatePages').onclick=()=>{const t=requireTargets();if(t.length)runPageEdit(()=>{snapshot();const ids=new Set(t.map(e=>e.id));pageEntries=pageEntries.flatMap(e=>{if(!ids.has(e.id))return[e];const copy={...e,id:newPageId()};items[copy.id]=JSON.parse(JSON.stringify(items[e.id]||[]));return[e,copy]})},'選択ページを直後に複製しました。書き込みも複製しています。')};
+$('duplicatePages').onclick=()=>{const t=requireTargets();if(t.length)runPageEdit(()=>{snapshot();const ids=new Set(t.map(e=>e.id));pageEntries=pageEntries.flatMap(e=>{if(!ids.has(e.id))return[e];const copy={...e,id:newPageId()};delete copy.fieldBookmark;items[copy.id]=JSON.parse(JSON.stringify(items[e.id]||[]));return[e,copy]})},'選択ページを直後に複製しました。書き込みも複製しています。')};
 $('removePages').onclick=()=>{const t=requireTargets();if(!t.length)return;if(t.length===pageEntries.length){say('最後の1ページは削除できません。残すページのチェックを外してください。');return}runPageEdit(()=>{snapshot();const ids=new Set(t.map(e=>e.id));pageEntries=pageEntries.filter(e=>!ids.has(e.id));for(const id of ids){delete items[id];pageChecks.delete(id)}},'選択したページを削除しました。「元に戻す」で復元できます。')};
-async function prepareSource(data,owned=false){const b=owned?data:new Uint8Array(data).slice();await PDFLib.PDFDocument.load(b);const d=await pdfjsLib.getDocument({data:b.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;return {bytes:b,doc:d}}
+async function prepareSource(data,owned=false,priorityPage=0){
+ const b=owned?data:new Uint8Array(data).slice();
+ if(!owned)await PDFLib.PDFDocument.load(b);
+ const task=pdfjsLib.getDocument({data:b.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'});
+ try{
+   // Start the display worker before validating the source for export.
+   const display=task.promise.then(async d=>{
+     if(priorityPage>0&&priorityPage<=d.numPages)await d.getPage(priorityPage);
+     return d;
+   });
+   const [d]=await Promise.all([display,owned?PDFLib.PDFDocument.load(b,{parseSpeed:PDFLib.ParseSpeeds.Fast}):null]);
+   return {bytes:b,doc:d};
+ }catch(error){
+   try{await task.destroy()}catch{}
+   throw error;
+ }
+}
 $('addPDF').onclick=()=>{if(doc)$('appendFile').click();else say('先にPDFを開いてください。')};
 $('appendFile').onchange=async ev=>{const files=[...ev.target.files];ev.target.value='';if(!files.length)return;await runPageEdit(async()=>{const incoming=[];for(const f of files)incoming.push(await prepareSource(await f.arrayBuffer()));snapshot();for(const s of incoming){const idx=sources.push(s)-1;for(let i=1;i<=s.doc.numPages;i++)pageEntries.push({id:newPageId(),source:idx,index:i,rotation:0})}},'別のPDFを末尾に追加しました。前へ・後へで並べ替えできます。')};
 $('blankPage').onclick=()=>runPageEdit(async()=>{const pdf=await PDFLib.PDFDocument.create();const e=pageEntries[page-1];pdf.addPage(e.rotation%180?[e.h,e.w]:[e.w,e.h]);const s=await prepareSource(await pdf.save());snapshot();const idx=sources.push(s)-1;pageEntries.splice(page,0,{id:newPageId(),source:idx,index:1,rotation:0})},'表示中のページの後に空白ページを追加しました。');
@@ -829,7 +869,12 @@ function bytesToBase64(arr){
  for(let i=0;i<arr.length;i+=24576)parts.push(btoa(String.fromCharCode.apply(null,arr.subarray(i,i+24576))));
  return parts.join('');
 }
-async function base64ToBytes(str){ if(typeof str!=='string'||str.length>180000000)throw Error('PDFデータが不正です'); const step=4194304; if(str.length>step&&/[\t\n\f\r ]/.test(str))str=str.replace(/[\t\n\f\r ]/g,''); if(str.length>step&&str.slice(0,-2).includes('='))throw Error('PDFデータが不正です'); let out,offset=0; for(let pos=0;pos<str.length;pos+=step){ const bin=atob(str.slice(pos,pos+step)); if(!pos){ if(!bin.startsWith('%PDF-'))throw Error('PDF形式ではありません'); const padding=str.endsWith('==')?2:str.endsWith('=')?1:0; out=new Uint8Array(str.length<=step?bin.length:Math.floor(str.length*3/4)-padding); } for(let i=0;i<bin.length;i++)out[offset++]=bin.charCodeAt(i); if(str.length>step)await new Promise(resolve=>setTimeout(resolve,0)); } if(!out||offset!==out.length)throw Error('PDF形式ではありません'); return out }
+async function base64ToBytes(str){ if(typeof str!=='string'||str.length>180000000)throw Error('PDFデータが不正です'); if(typeof Uint8Array.fromBase64==='function'){
+   const decoded=Uint8Array.fromBase64(str);
+   if(decoded.length<5||String.fromCharCode(...decoded.subarray(0,5))!=='%PDF-')throw Error('PDF形式ではありません');
+   return decoded;
+ }
+ const step=4194304; if(str.length>step&&/[\t\n\f\r ]/.test(str))str=str.replace(/[\t\n\f\r ]/g,''); if(str.length>step&&str.slice(0,-2).includes('='))throw Error('PDFデータが不正です'); let out,offset=0; for(let pos=0;pos<str.length;pos+=step){ const bin=atob(str.slice(pos,pos+step)); if(!pos){ if(!bin.startsWith('%PDF-'))throw Error('PDF形式ではありません'); const padding=str.endsWith('==')?2:str.endsWith('=')?1:0; out=new Uint8Array(str.length<=step?bin.length:Math.floor(str.length*3/4)-padding); } for(let i=0;i<bin.length;i++)out[offset++]=bin.charCodeAt(i); if(str.length>step)await new Promise(resolve=>setTimeout(resolve,0)); } if(!out||offset!==out.length)throw Error('PDF形式ではありません'); return out }
 function makeProject(){return {format:'kantan-pdf-project',schemaVersion:2,originalPdfName:$('filename').textContent,sourcePDFs:sources.map(s=>bytesToBase64(s.bytes)),pageEntries:pageEntries.map(e=>({...e})),annotationsByPage:JSON.parse(JSON.stringify(items)),currentPage:page,zoom:Number($('zoom').value),savedAt:new Date().toISOString(),...(window.surveyPDFExport?{surveyData:window.surveyPDFExport()}: {})}}
 async function extractEmbeddedProject(data,reuse){
   // PDF.js handles PDF name trees and compressed attachment streams across save generations.
@@ -885,7 +930,17 @@ async function extractEmbeddedProject(data,reuse){
   if(pdfjsError)throw Error('添付情報の取得に失敗しました：'+pdfjsError.message);
   return null;
 }
-async function restoreProject(project,renderInitial=render){if(project?.format!=='kantan-pdf-project'||![1,2].includes(project.schemaVersion))throw Error('未対応の編集情報です');const raws=project.schemaVersion===2?project.sourcePDFs:[project.originalPdfBase64];if(!Array.isArray(raws)||!raws.length||raws.length>100)throw Error('元PDFの数が不正です');const staged=[];let entries,annotations;try{for(const b of raws){if(staged.length)await new Promise(resolve=>setTimeout(resolve,0));staged.push(await prepareSource(await base64ToBytes(b),true))}entries=project.schemaVersion===2?project.pageEntries:Array.from({length:staged[0].doc.numPages},(_,i)=>({id:String(i+1),source:0,index:i+1,rotation:0}));if(!Array.isArray(entries)||!entries.length||entries.length>2000||entries.some(e=>!e||!Number.isInteger(e.source)||!staged[e.source]||!Number.isInteger(e.index)||e.index<1||e.index>staged[e.source].doc.numPages||typeof e.id!=='string'||!Number.isFinite(e.rotation)))throw Error('ページ構成が不正です');annotations=project.annotationsByPage;if(!annotations||typeof annotations!=='object'||Array.isArray(annotations)||Object.values(annotations).some(v=>!Array.isArray(v)||v.some(o=>!validClipboardObject(o))))throw Error('編集オブジェクトが不正です')}catch(error){await Promise.allSettled(staged.map(async source=>source.doc.destroy()));throw error}sources=staged;pageEntries=entries;items=annotations;doc=pageFacade();bytes=staged[0].bytes;page=Math.min(Math.max(1,Number(project.currentPage)||1),entries.length);pageChecks.clear();history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=project.originalPdfName||'編集済み.pdf';$('save').disabled=false;$('newTabStart').hidden=true;if(Number.isFinite(project.zoom)&&project.zoom>=.15&&project.zoom<=5){window.setPDFZoom?.(project.zoom);if([...$('zoom').options].some(o=>o.value===String(project.zoom)))$('zoom').value=String(project.zoom)};await renderInitial();if(!$('pagePanel').hidden)await refreshPageGrid()}
+async function restoreProject(project,renderInitial=render){if(project?.format!=='kantan-pdf-project'||![1,2].includes(project.schemaVersion))throw Error('未対応の編集情報です');const raws=project.schemaVersion===2?project.sourcePDFs:[project.originalPdfBase64];if(!Array.isArray(raws)||!raws.length||raws.length>100)throw Error('元PDFの数が不正です');const staged=[];let entries,annotations;try{
+ const pages=project.schemaVersion===2?project.pageEntries:null;
+ const target=pages?.[Math.min(Math.max(1,Number(project.currentPage)||1),pages.length)-1];
+ const first=Number.isInteger(target?.source)&&target.source>=0&&target.source<raws.length?target.source:0;
+ const order=[first,...raws.keys()].filter((id,i)=>!i||id!==first);
+ for(const id of order){
+   if(staged.length)await new Promise(resolve=>setTimeout(resolve,0));
+   const priority=id===first?(pages?target?.index:Math.max(1,Number(project.currentPage)||1)):0;
+   staged[id]=await prepareSource(await base64ToBytes(raws[id]),true,Number.isInteger(priority)?priority:0);
+ }
+ entries=project.schemaVersion===2?project.pageEntries:Array.from({length:staged[0].doc.numPages},(_,i)=>({id:String(i+1),source:0,index:i+1,rotation:0}));if(!Array.isArray(entries)||!entries.length||entries.length>2000||entries.some(e=>!e||!Number.isInteger(e.source)||!staged[e.source]||!Number.isInteger(e.index)||e.index<1||e.index>staged[e.source].doc.numPages||typeof e.id!=='string'||!Number.isFinite(e.rotation)))throw Error('ページ構成が不正です');annotations=project.annotationsByPage;if(!annotations||typeof annotations!=='object'||Array.isArray(annotations)||Object.values(annotations).some(v=>!Array.isArray(v)||v.some(o=>!validClipboardObject(o))))throw Error('編集オブジェクトが不正です')}catch(error){await Promise.allSettled(staged.map(async source=>source.doc.destroy()));throw error}sources=staged;pageEntries=entries;items=annotations;doc=pageFacade();bytes=staged[0].bytes;page=Math.min(Math.max(1,Number(project.currentPage)||1),entries.length);pageChecks.clear();history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=project.originalPdfName||'編集済み.pdf';$('save').disabled=false;$('newTabStart').hidden=true;if(Number.isFinite(project.zoom)&&project.zoom>=.15&&project.zoom<=5){window.setPDFZoom?.(project.zoom);if([...$('zoom').options].some(o=>o.value===String(project.zoom)))$('zoom').value=String(project.zoom)};await renderInitial();if(!$('pagePanel').hidden)await refreshPageGrid()}
 // In-progress PDF handoff into the multi-tab workspace, entirely local to
 // this browser origin. No PDF is sent to a server and the source stays open.
 window.exportWorkspaceProject=function(){

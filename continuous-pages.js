@@ -67,6 +67,7 @@ async function renderPreview(c){
  finally{c.loading=false}
 }
 async function build(){
+ explicitPosition=null;
  const token=++buildSerial;
  if(!doc||!pageEntries.length){stack.replaceChildren();cards=[];return}
  // Complete any pending page render before moving its original canvas.
@@ -150,13 +151,15 @@ async function activate(c){
  }catch(err){console.error(err);say('連続表示の切り替えに失敗しました：'+err.message)}
  finally{changeInProgress=false}
 }
-let scrollTimer=null;
+let scrollTimer=null, explicitPosition=null;
 workspace.addEventListener('scroll',()=>{
  if(!cards.length)return;
  clearTimeout(scrollTimer);
  scrollTimer=setTimeout(function settle(){
   if(window.fieldTouchActive?.()){scrollTimer=setTimeout(settle,90);return}
-  const target=activeCardAtCenter();
+  // Keep the chosen page active when several small drawings fit in one view.
+  if(explicitPosition&&Math.abs(explicitPosition.top-workspace.scrollTop)>1)explicitPosition=null;
+  const target=explicitPosition?.card===cards[page-1]?null:activeCardAtCenter();
   if(target)activate(target);
   for(const c of cards){
    const r=c.card.getBoundingClientRect(),v=workspace.getBoundingClientRect();
@@ -286,6 +289,18 @@ const zoom=document.getElementById('zoom');
  closeOverview();
  await oldSurveyLoaded?.(p);
  await build();
+};
+window.jumpSurveyPage=async n=>{
+ if(changeInProgress||rendering||pageBusy||start||working)return false;
+ if(cards.length!==pageEntries.length||cards.some((c,i)=>c.entry.id!==pageEntries[i].id)||!cards[page-1]?.slot.contains(paper))await build();
+ const target=cards[n-1];
+ if(!target||target.entry.id!==pageEntries[n-1]?.id)return false;
+ clearTimeout(scrollTimer);
+ const small=target.card.getBoundingClientRect().height<workspace.clientHeight;
+ target.card.scrollIntoView({behavior:'instant',block:small?'center':'start'});
+ explicitPosition={top:workspace.scrollTop,card:target};
+ await activate(target);
+ return page===n;
 };
 window.continuousRebuild=build;
 })();

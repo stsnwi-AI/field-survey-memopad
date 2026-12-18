@@ -28,7 +28,7 @@
       // Keep pin placement explicitly opt-in; never create a pin on mode switch.
       if (typeof setTouchMode === 'function') setTouchMode('browse', false);
     }
-    if (!pen && previous && typeof setTouchMode === 'function') setTouchMode('browse', false);
+    if (!pen && previous && typeof setTouchMode === 'function') setTouchMode(typeof tool!=='undefined' && tool==='pen'?'edit':'browse', false);
     sync();
     if (detected) {
       const status = document.getElementById('status');
@@ -41,12 +41,12 @@
   // Pen detection works once the browser emits pointerType=pen.
   // The web page cannot reliably detect pen Bluetooth pairing itself.
   function detectPen(e) {
-    // Actual pen pointer contact/hover only; a capacitive stylus reported
+    // Actual pen pointer contact only; a capacitive stylus reported
     // as touch cannot be distinguished from a finger by the browser.
     if (e.pointerType === 'pen' && window.fieldStylusMode !== true) setMode(true, true);
   }
   document.addEventListener('pointerdown', detectPen, true);
-  document.addEventListener('pointerover', detectPen, true);
+  // Hover alone must not disable finger writing in manual mode.
 
   // A touch pen reported as pointerType=touch is indistinguishable from a finger.
   // The user may switch to manual mode to draw with such a pen.

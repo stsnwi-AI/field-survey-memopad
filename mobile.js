@@ -82,7 +82,25 @@ function edgeSwipeStart(x,y){
  return {x,y,left:mobileWorkspace.scrollLeft,top:mobileWorkspace.scrollTop,
    startNearLeft:x<=r.left+56,startNearRight:x>=r.right-56};
 }
-canvas.onpointerdown=e=>{if(e.pointerType!=='touch'){if(e.pointerType==='pen'&&window.fieldStylusMode&&touchMode!=='edit')setTouchMode('edit',false);return originalTouchHandlers.down(e)}if(!doc||pageBusy||pendingTouchDelete)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);touchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touchPointers.size>=2){beginPinch();return}if(rendering){
+// A touch stroke is transient until finish(), so no document clone is needed.
+let touchInkStart=null;
+function touchInkMoved(px){
+ return working && working===inkOwner?.stroke && inkOwner.kind==='touch' &&
+  working.points.some(q=>Math.hypot(q.x-start.x,q.y-start.y)*scale>=px);
+}
+canvas.onpointerdown=e=>{
+ if(e.pointerType==='touch'&&touchPointers.size===1&&touchInkStart &&
+    touchPointers.has(touchInkStart.id)&&e.timeStamp-touchInkStart.time>=100&&touchInkMoved(6)){
+  e.preventDefault();return;
+ }
+ if(working&&working===inkOwner?.stroke&&inkOwner.kind==='pen'&&e.pointerType!=='pen'){
+  e.preventDefault();return;
+ }
+ if(e.pointerType==='pen'&&tool==='pen'&&e.button===0&&touchPointers.size){
+  if(touchCheckpoint||touchInkStart)restoreTouchCheckpoint();touchInkStart=null;
+  touchPointers.clear();gesture=null;touchConsumed=false;selectionTouchStart=null;
+ }
+ if(e.pointerType!=='touch'){if(e.pointerType==='pen'&&window.fieldStylusMode&&touchMode!=='edit')setTouchMode('edit',false);return originalTouchHandlers.down(e)}if(!doc||pageBusy||pendingTouchDelete)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);touchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touchPointers.size>=2){beginPinch();return}if(rendering){
  // A fresh drag during a slow redraw must not be discarded or edit the PDF.
  const r=canvas.getBoundingClientRect();
  gesture={distance:1,follow:true,scale,target:queuedZoom?.z??Number($('zoom').value),
@@ -91,6 +109,11 @@ canvas.onpointerdown=e=>{if(e.pointerType!=='touch'){if(e.pointerType==='pen'&&w
 }touchConsumed=false;gesture=null;// In selection mode, drag ONLY an already-selected object to edit it.
  // Any other one-finger drag pans the drawing (including object backgrounds).
  // A single stationary tap selects an object and arms its edit mode.
+ if(tool==='pen'&&!window.fieldStylusMode&&touchMode==='edit'){
+  touchInkStart={id:e.pointerId,time:e.timeStamp};
+  selectionTouchStart=null;touchCheckpoint=null;
+  originalTouchHandlers.down(e);return;
+ }
  const hitAtDown=topAnnotationAt(point(e));
  const selectedAtDown=selectionIndices();
  const selectedHandle=tool==='select'&&selectedAtDown.length===1&&selected>=0&&
@@ -103,7 +126,7 @@ canvas.onpointerdown=e=>{if(e.pointerType!=='touch'){if(e.pointerType==='pen'&&w
     (tool==='select'&&!dragSelected&&!window.multiSelectTouch)){
    gesture={pan:true,...edgeSwipeStart(e.clientX,e.clientY)};return
  }
- selectionTouchStart=tool==='select'?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;const at=point(e);if(tool!=='select'&&tool!=='pen'&&tool!=='highlight'&&list().some(o=>hitAnnotation(o,at)))setTool('select',false);touchCheckpoint={items:JSON.parse(JSON.stringify(items)),historyLength:history.length,redo:redoStack.slice(),dirty,selected,indices:selectionIndices()};originalTouchHandlers.down(e)};
+ selectionTouchStart=tool==='select'?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;const at=point(e);if(tool!=='select'&&tool!=='pen'&&tool!=='highlight'&&tool!=='arrow'&&list().some(o=>hitAnnotation(o,at)))setTool('select',false);touchCheckpoint={items:JSON.parse(JSON.stringify(items)),historyLength:history.length,redo:redoStack.slice(),dirty,selected,indices:selectionIndices()};originalTouchHandlers.down(e)};
 // Sample both pointer positions together so parallel movement preserves scale.
 let pinchFrame=0;
 function flushPinch(){
@@ -149,12 +172,16 @@ canvas.onpointermove=e=>{
    return;
  }
  if(touchConsumed)return;if(gesture?.pan){mobileWorkspace.scrollLeft=gesture.left+gesture.x-e.clientX;mobileWorkspace.scrollTop=gesture.top+gesture.y-e.clientY;return}originalTouchHandlers.move(e)};
-function endTouch(e,cancelled){if(e.pointerType!=='touch')return (cancelled?originalTouchHandlers.cancel:originalTouchHandlers.up)(e);if(!touchPointers.has(e.pointerId))return;e.preventDefault();if(cancelled)restoreTouchCheckpoint();
- else if(!cancelled&&!touchConsumed&&gesture?.pan){
+function endTouch(e,cancelled){if(e.pointerType!=='touch')return (cancelled?originalTouchHandlers.cancel:originalTouchHandlers.up)(e);if(!touchPointers.has(e.pointerId))return;e.preventDefault();if(cancelled){
+  if(!touchConsumed&&!gesture&&ownsInk(e)&&touchInkMoved(2))originalTouchHandlers.cancel(e);
+  else restoreTouchCheckpoint();
+ }
+ if(touchInkStart?.id===e.pointerId)touchInkStart=null;
+ if(!cancelled&&!touchConsumed&&gesture?.pan){
    // A stationary tap selects the object under this finger, while a drag pans
    // the PDF. Handle this BEFORE touchMode==='edit' to avoid stale selection.
    const last=touchPointers.get(e.pointerId);
-   if(touchPointers.size===1&&last&&
+   if(!(window.fieldStylusMode&&tool==='pen')&&touchPointers.size===1&&last&&
       Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<10&&
       Math.hypot(last.x-gesture.x,last.y-gesture.y)<10){
      const hit=topAnnotationAt(point(e));
@@ -175,7 +202,7 @@ function endTouch(e,cancelled){if(e.pointerType!=='touch')return (cancelled?orig
      syncEditor();draw();
    }
  }
- else if(!touchConsumed&&touchMode==='edit'){
+ else if(!cancelled&&!touchConsumed&&touchMode==='edit'){
    const finishedMovingSelection=tool==='select'&&!window.multiSelectTouch&&
      selectionTouchStart?.id===e.pointerId&&
      Math.hypot(e.clientX-selectionTouchStart.x,e.clientY-selectionTouchStart.y)>12;
@@ -203,7 +230,7 @@ function endTouch(e,cancelled){if(e.pointerType!=='touch')return (cancelled?orig
 }
 window.fieldTouchActive=()=>touchPointers.size>0||zoomLoopRunning;
 canvas.addEventListener('lostpointercapture',e=>{
- if(touchPointers.has(e.pointerId))endTouch(e,true);
+ if(touchPointers.has(e.pointerId)&&!canvas.hasPointerCapture(e.pointerId))endTouch(e,true);
 });
 canvas.onpointerup=e=>endTouch(e,false);canvas.onpointercancel=e=>endTouch(e,true);
 // The PDF page may occupy less than the scroll viewport. A finger starting

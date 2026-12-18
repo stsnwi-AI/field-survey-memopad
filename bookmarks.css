@@ -1,0 +1,23 @@
+#page[role=button]{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+#fixedPageNav #markOpen{display:inline-flex!important;align-items:center;justify-content:center;min-width:32px!important;color:inherit}
+#markOpen svg{width:17px;height:20px}
+#markOpen.active svg{fill:#e5a627;stroke:#935900}
+#marks{box-sizing:border-box;width:min(440px,96vw);max-height:90vh;max-height:90dvh;overflow:auto;margin:auto;padding:16px;border:0;border-radius:16px;background:#f6f9fc;color:#16324a;box-shadow:0 12px 48px #10274040;font:14px/1.5 system-ui,sans-serif;overscroll-behavior:contain}
+#marks::backdrop{background:#10274060}
+#marks *{box-sizing:border-box}
+#marks form,#marks .row{display:flex;align-items:center;gap:6px;margin:8px 0;flex-wrap:wrap}
+#marks h2{font-size:18px;margin:0 auto 0 0}
+#marks input,#marks select,#marks button{position:static;width:auto;height:auto;min-height:40px;min-width:0;padding:7px 10px;border-radius:8px;border:1px solid #c6d4e0;background:white;color:#143e5e;font:inherit;touch-action:manipulation}
+#marks input,#marks select{flex:1 1 80px;font-size:16px}
+#marks button{cursor:pointer;font-weight:600}
+#marks button:disabled{opacity:.45}
+#marks .primary,#marks [aria-pressed=true]{color:white;background:#145a80;border-color:#145a80}
+#marks #markDelete{color:#a32d23}
+#marks #markRows{max-height:34vh;overflow:auto;overscroll-behavior:contain}
+#marks #markRows button{display:flex;align-items:center;text-align:left;gap:12px;width:100%;margin:4px 0;overflow-wrap:anywhere}
+#marks #markRows b{flex:none;min-width:46px;color:#096984}
+#marks #markRows [aria-current=true]{background:#ddf4fb;border-color:#4898b3}
+#marks small,#markInfo{display:block;color:#47617b;font-size:12px}
+#marks #markName{flex-basis:55%}
+#marks #markFolder{flex-basis:35%}
+#marks [hidden]{display:none!important}
