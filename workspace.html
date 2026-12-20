@@ -207,7 +207,7 @@ body:has(.document-frame.active) > #workspace{flex:1 1 auto!important;min-height
  color:#922132!important;
  -webkit-text-fill-color:#922132!important;
 }
-</style></head><style>
+</style><link rel="stylesheet" href="safe.css?v=1.4.130"></head><style>
 body .tab-wrap:has(.tab[aria-selected=true]){border-radius:9px 9px 0 0!important;box-shadow:inset 0 -3px #22aa96!important;background:#e0f6f1!important}
 body .tab-wrap .tab[aria-selected=true]{background:transparent!important;color:#074f51!important;font-weight:700!important}
 body .tab-wrap .tab:focus-visible{outline:2px solid #e28a19!important;outline-offset:-2px}
@@ -237,8 +237,8 @@ body .tab-wrap .tab[data-state=busy][data-slow]::before{content:attr(data-progre
 #queueDialog small{display:block;color:#476478;margin-bottom:3px}
 #queueRange{font-size:13px}
 </style><body>
-<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.129 ／図面ごとに編集状態を保持</small></div>
-<div class="actions"><label class="add" for="addFiles">＋ PDFを追加<input id="addFiles" type="file" accept="application/pdf,.pdf" multiple></label></div></header>
+<header><div><strong>現場調査メモパッド｜PDF編集</strong><small> Ver.1.4.130 ／図面ごとに編集状態を保持</small></div>
+<div class="actions"><button id="showRecovery">復旧</button><label class="add" for="addFiles">＋ PDFを追加<input id="addFiles" type="file" accept="application/pdf,.pdf" multiple></label></div></header>
 <nav id="tabs" role="tablist" aria-label="開いているPDF"></nav>
 <section id="pdfWaiting" aria-label="読込待ち" hidden><strong id="waitingCount" role="status"></strong><button id="findWaiting" type="button" hidden aria-haspopup="dialog">検索</button><div id="waitingList"></div></section>
 <dialog id="queueDialog" aria-labelledby="queueTitle">
@@ -387,7 +387,7 @@ function readSurveyBytes(file,onProgress,owner){
        frameTimer=setTimeout(()=>reject(new Error('読み込みタイムアウト')),30000);
        frame.addEventListener('load',()=>{clearTimeout(frameTimer);resolve()},{once:true});
        frame.addEventListener('error',()=>{clearTimeout(frameTimer);reject(new Error('編集画面が開けません'))},{once:true});
-       frame.src='index.html?workspacePane=1&build=14129&tab='+encodeURIComponent(id);
+       frame.src='index.html?workspacePane=1&build=14130&tab='+encodeURIComponent(id);
      })]);
      if(!documents.includes(doc))return;
      if(typeof frame.contentWindow.load!=='function')throw new Error('PDF編集機能が読み込めません');
@@ -438,7 +438,7 @@ function readSurveyBytes(file,onProgress,owner){
        timer=setTimeout(()=>reject(new Error('読み込みタイムアウト')),30000);
        frame.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});
        frame.addEventListener('error',()=>reject(new Error('編集画面を読み込めません')),{once:true});
-       frame.src='index.html?workspacePane=1&build=14129&tab='+encodeURIComponent(id);
+       frame.src='index.html?workspacePane=1&build=14130&tab='+encodeURIComponent(id);
      })]);
      if(!documents.includes(doc))return;
      const editor=frame.contentWindow;
@@ -591,6 +591,7 @@ function readSurveyBytes(file,onProgress,owner){
      job.button=button;(batch||waitingList).append(button);
    }
 
+ window.queueRecovery=payload=>enqueuePDF(payload,selectionRevision,true);
  function enqueuePDF(value,revision,transfer=false,batch=null){
    if(!transfer&&pendingFiles.has(value))return pdfQueue;
    if(!transfer)pendingFiles.add(value);
@@ -627,4 +628,4 @@ function readSurveyBytes(file,onProgress,owner){
    if(documents.some(d=>{try{return d.frame.contentWindow?.dirty===true}catch{return false}})){e.preventDefault();e.returnValue=''}
  });
 })();
-</script><script src="app-version.js?v=1.4.129"></script></body></html>
+</script><script src="recovery.js?v=1.4.130"></script><script src="recovery-list.js?v=1.4.130"></script><script src="app-version.js?v=1.4.130"></script></body></html>

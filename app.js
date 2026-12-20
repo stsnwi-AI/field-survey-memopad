@@ -274,6 +274,9 @@ async function load(data,name,notify){
  const original=ArrayBuffer.isView(data)?new Uint8Array(data):new Uint8Array(data).slice();
  reuse.onLargeProject=()=>surveyStage('1/3　添付を取得しました。再編集情報を解析中…',notify);
  const embedded=await extractEmbeddedProject(original,reuse);
+ if(!embedded&&/(編集用|編集済み|復旧用)/.test(name)&&!/_提出用_[0-9]+\.pdf$/i.test(name)){
+  if(!confirm('再編集情報が見つかりません。別のソフトで再保存された可能性があります。以前の写真・しおり・注記は復元できません。通常のPDFとして開きますか？ キャンセル後は「復旧」から控えを開けます。'))return false;
+ }
  await surveyStage(embedded?'2/3　書き込みを復元中…':'2/3　図面を表示中…',notify);
  if(embedded){await restoreProject(embedded,firstRender);$('filename').textContent=name;await surveyStage('3/3　写真とメモを確認中…',notify);await window.surveyPDFLoaded?.(embedded);const total=Object.values(items).reduce((n,a)=>n+a.length,0);say('再編集データを復元：全体'+total+'件。このページ'+list().length+'件。編集できるページを確認してください。');return true}const next=reuse.doc||await pdfjsLib.getDocument({data:original.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'}).promise;sources=[{bytes:original,doc:next}];reuse.doc=null;pageEntries=Array.from({length:next.numPages},(_,i)=>({id:newPageId(),source:0,index:i+1,rotation:0}));doc=pageFacade();bytes=original;pageChecks.clear();page=1;items={};history=[];redoStack=[];selected=-1;dirty=false;$('filename').textContent=name;$('save').disabled=false;$('newTabStart').hidden=true;await firstRender();if(!$('pagePanel').hidden)await refreshPageGrid();await surveyStage('3/3　写真とメモを確認中…',notify);await window.surveyPDFLoaded?.(null);say('再編集データが見つかりません。PDFに焼き付いた以前の文字・線は個別に選択できません。');return true}catch(e){console.error('Editable PDF load failed:',e);say('PDFの読込・再編集情報の復元に失敗しました：'+e.message+'。元のファイルは変更していません。');return false}finally{
  window.__surveyPdfLoading=false;
@@ -681,7 +684,7 @@ function resizeAnnotation(o,original,handle,p){if(original.type==='arrow'){if(ha
 canvas.ondblclick=e=>{if(tool!=='select'||selected<0)return;const o=list()[selected];if(o.type==='text'&&selectionIndices().length===1){syncEditor();$('editText').focus();$('editText').select();say('文字内容は入力するとすぐ反映されます。')}};
 
 let nextPageId=0;
-function newPageId(){return 'page-'+(++nextPageId)}
+function newPageId(){let id;do{id='page-'+(++nextPageId)}while(pageEntries.some(e=>e.id===id)||Object.hasOwn(items,id));return id}
 function pageFacade(){return {get numPages(){return pageEntries.length},getPage(n){const e=pageEntries[n-1];return sources[e.source].doc.getPage(e.index)}}}
 function applyPageTurn(c,e){if(!e)return;const r=((e.rotation%360)+360)%360;if(r===90){c.translate(e.h,0);c.rotate(Math.PI/2)}else if(r===180){c.translate(e.w,e.h);c.rotate(Math.PI)}else if(r===270){c.translate(0,e.w);c.rotate(-Math.PI/2)}}
 function unturnPoint(p,e){if(!e)return p;const r=((e.rotation%360)+360)%360;if(r===90)return {x:p.y,y:e.h-p.x};if(r===180)return {x:e.w-p.x,y:e.h-p.y};if(r===270)return {x:e.w-p.y,y:p.x};return p}
@@ -794,8 +797,13 @@ function choosePDFName(defaultName,shareBytes=null){return new Promise(resolve=>
 })}
 const isIOSPDFSave=/(iPad|iPhone|iPod)/i.test(navigator.userAgent)||
  (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-async function savePDFAs(data,name){if(window.showSaveFilePicker){try{document.documentElement.style.cursor='auto';document.body.style.cursor='auto';if(typeof canvas!=='undefined'&&canvas)canvas.style.cursor='auto';const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'PDF',accept:{'application/pdf':['.pdf']}}]});const writable=await handle.createWritable();await writable.write(new Blob([data],{type:'application/pdf'}));await writable.close();return 'saved'}catch(e){if(e.name==='AbortError')return 'cancelled';console.warn('Save picker unavailable, using download',e)}finally{document.documentElement.style.cursor='';document.body.style.cursor='';if(typeof canvas!=='undefined'&&canvas)canvas.style.cursor='default'}}download(data,name);return 'downloaded'}
-async function saveDocument(extract){if(!doc||pageBusy||rendering)return;const entries=extract?requireTargets():pageEntries;if(!entries.length)return;const defaultName=$('filename').textContent.replace(/\.pdf$/i,'')+(extract?'_選択ページ.pdf':'_編集済み.pdf');let name=isIOSPDFSave?null:await choosePDFName(defaultName);if(!isIOSPDFSave&&!name)return;pageBusy=true;$('save').disabled=true;say('PDFを保存しています…');try{await saveProgress('保存の準備中…');if(!extract)await window.surveyPreparePDFSave?.();const data=await buildEditedPDF(entries,!extract,saveProgress);if(!extract){
+async function savePDFAs(data,name){if(window.showSaveFilePicker){try{document.documentElement.style.cursor='auto';document.body.style.cursor='auto';if(typeof canvas!=='undefined'&&canvas)canvas.style.cursor='auto';const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'PDF',accept:{'application/pdf':['.pdf']}}]});if((await handle.getFile()).size>0)throw Error('既存ファイルを保護しました。別の名前を指定してください。');
+ const writable=await handle.createWritable();
+ try{await writable.write(new Blob([data],{type:'application/pdf'}));await writable.close()}
+ catch(error){try{await writable.abort()}catch{}throw Error('書込失敗：'+error.message)}return 'saved'}catch(e){if(e.name==='AbortError')return 'cancelled';if(e.name!=='SecurityError')throw e;console.warn('Save picker unavailable, using download',e)}finally{document.documentElement.style.cursor='';document.body.style.cursor='';if(typeof canvas!=='undefined'&&canvas)canvas.style.cursor='default'}}download(data,name);return 'downloaded'}
+async function saveDocument(extract,submission=false){if(!doc||pageBusy||rendering)return;const entries=extract?requireTargets():pageEntries;if(!entries.length)return;const defaultName=safeStem()+(extract?'_選択ページ':submission?'_提出用':'_編集用')+'_'+saveStamp()+'.pdf';let name=isIOSPDFSave?null:await choosePDFName(defaultName);if(!isIOSPDFSave&&!name)return;pageBusy=true;$('save').disabled=true;say('PDFを保存しています…');try{await saveProgress('保存の準備中…');if(!extract)await window.surveyPreparePDFSave?.();
+const data=submission?await submissionPDF(entries,saveProgress):await buildEditedPDF(entries,!extract,saveProgress);
+if(!extract&&!submission){
  await saveProgress('ページ・元図面・写真・注記を照合中…');
  const check=pdfjsLib.getDocument({data:data.slice(),isEvalSupported:false,CMapReaderFactory:BundledCMapReader,cMapPacked:true,standardFontDataUrl:'vendor/standard_fonts/'});
  let recovered;
@@ -815,6 +823,7 @@ for(const entry of pageEntries){
  const expected=items[entry.id]||[],actual=recovered.annotationsByPage?.[entry.id]||[];
  if(!Array.isArray(actual)||expected.length!==actual.length)throw Error('ページ '+(pageEntries.indexOf(entry)+1)+' の編集オブジェクト数が一致しません。保存を中止しました。');
 }
+await localRecovery(recovered);
 } $('surveyProgress').textContent='';if(isIOSPDFSave){
  const testFile=new File([data],defaultName,{type:'application/pdf'});
  if(typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[testFile]})){
@@ -828,7 +837,7 @@ for(const entry of pageEntries){
  name=await choosePDFName(defaultName);
  if(!name)return;
 }
-const outcome=await savePDFAs(data,name);if(outcome==='cancelled'){say('保存を取り消しました。');return}if(!extract){if(outcome==='saved'){dirty=false;history=[];$('filename').textContent=name}else{say('PDFをダウンロードしました。保存完了を確認してください。');return}}say(extract?'選択ページを保存しました。':'再編集情報付きPDFを保存しました。アプリを再起動しても編集できます。')}catch(e){say('保存できませんでした：'+e.message)}finally{$('surveyProgress').textContent='';pageBusy=false;$('save').disabled=false}}
+const outcome=await savePDFAs(data,name);if(outcome==='cancelled'){say('保存を取り消しました。');return}if(submission){say('提出用PDFの保存先をご確認ください。再編集する場合は編集用PDFも保存してください。');return}if(!extract){if(outcome==='saved'){dirty=false;history=[];$('filename').textContent=name}else{say('PDFをダウンロードしました。保存完了を確認してください。');return}}say(extract?'選択ページを保存しました。':'再編集情報付きPDFを保存しました。アプリを再起動しても編集できます。')}catch(e){say('保存できませんでした：'+e.message)}finally{$('surveyProgress').textContent='';pageBusy=false;$('save').disabled=false}}
 $('extractPages').onclick=()=>saveDocument(true);
 // Block document mutations while asynchronous page work or export is in progress.
 for(const event of ['click','change','pointerdown'])document.addEventListener(event,e=>{if(pageBusy&&!e.target.closest('#saveNameDialog')){e.preventDefault();e.stopImmediatePropagation()}},true);

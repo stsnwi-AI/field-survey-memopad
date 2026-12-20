@@ -1,0 +1,12 @@
+dialog.safeDialog{margin:auto;width:min(94vw,440px);max-height:88vh;max-height:88dvh;overflow:auto;box-sizing:border-box;padding:18px;border:none;border-radius:15px;background:#f4f8fa;color:#183c52;font:14px/1.55 system-ui,sans-serif;box-shadow:0 15px 55px #10283944}
+dialog.safeDialog::backdrop{background:#10283977}
+.safeDialog h2{font-size:18px;margin:0 0 10px}
+.safeDialog small{display:block;font-size:12px;color:#425d70;margin:4px 0;white-space:normal}
+dialog.safeDialog button{height:auto;width:auto;min-height:42px;white-space:normal;border-radius:9px;padding:9px 12px;color:#15425c;background:white;border:1px solid #b6cdd9;font-size:14px;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+dialog.safeDialog>button{display:block;width:100%;margin:8px 0}
+dialog.safeDialog #submitDrawing{background:#e1f5f0;border-color:#468779;color:#075444}
+.safeDialog div{display:flex;justify-content:space-between;gap:8px;margin:7px 0}
+.safeDialog input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
+.safeDialog p{font-size:13px}
+.safeDialog #storedCopies{display:block}
+#storedCopies button:first-child{flex:1}
