@@ -115,14 +115,18 @@
   // beside the page/zoom icons. Reparent, do not clone: keep event listeners.
   const extraCommands=document.createElement('div');
   extraCommands.id='unifiedToolbarExtras';
-  for(const id of ['workspaceAddPDF']){
-    const el=document.getElementById(id);
-    if(el)extraCommands.append(el);
-  }
-  for(const selector of ['body>header>#directPrint','body>header>#save','body>header>#inputMethodToggle']){
-    const el=document.querySelector(selector);
-    if(el)extraCommands.append(el);
-  }
+  const actions=document.createElement('div');
+  actions.id='documentActions';
+  actions.setAttribute('role','group');
+  actions.setAttribute('aria-label','印刷と保存');
+  strip.before(actions);
+  actions.append(document.getElementById('directPrint'),document.getElementById('save'));
+  extraCommands.append(addPDF,document.getElementById('inputMethodToggle'));
+  document.getElementById('directPrint').innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6 M6 17H3V9h18v8h-3 M6 14h12v7H6z M17 11.5h1"/></svg><span>印刷</span>';
+  document.getElementById('save').innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h13l4 4v14H3V3z M8 3v6h8V3 M7 21v-8h10v8"/></svg><span>保存</span>';
+  addPDF.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H5v18h14V8l-5-5v5h5 M12 11v7 M8.5 14.5h7"/></svg><span>追加</span>';
+  move.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20 M2 12h20 M9 5l3-3 3 3 M9 19l3 3 3-3 M5 9l-3 3 3 3 M19 9l3 3-3 3"/></svg><span>移動</span>';
+  visibleUndo.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l-6 6 6 6 M4 11h10a7 7 0 0 1 7 7"/></svg><span>戻す</span>';
   // The legacy PDF picker is kept for app.js event handlers but is not a
   // toolbar action. Remove the redundant visible Open button reliably:
   // earlier CSS contains higher-specificity display:inline-flex!important.

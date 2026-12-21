@@ -1,0 +1,34 @@
+body>header #documentActions{
+ display:flex!important;order:0!important;align-items:center;gap:4px;flex:none!important;
+ padding-right:4px;border-right:1px solid #476376;
+}
+body>header #fixedPageNav #desktopZoomControls{position:static!important}
+body>header :is(#documentActions,#fixedPageNav) :is(#directPrint,#save,#visibleUndo,#panDrawing,#workspaceAddPDF,#inputMethodToggle,#prev,#next,#desktopZoomIn,#desktopZoomOut,#markOpen){
+ box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ flex:none!important;gap:3px!important;padding:0 6px!important;margin:0!important;
+ height:30px!important;min-height:30px!important;max-height:32px!important;
+ width:auto!important;min-width:30px!important;max-width:none!important;
+ border:1px solid #486476!important;border-radius:6px!important;background:#193849!important;color:#f4f9fc!important;
+ font:600 12px/1 system-ui,sans-serif!important;white-space:nowrap!important;box-shadow:none!important;
+}
+body>header :is(#documentActions,#fixedPageNav) :is(#directPrint,#save,#visibleUndo,#panDrawing,#workspaceAddPDF) span{
+ display:inline!important;font:inherit!important;color:inherit!important;position:static!important;
+}
+body>header :is(#documentActions,#fixedPageNav) :is(#directPrint,#save,#visibleUndo,#panDrawing,#workspaceAddPDF) svg{
+ display:block!important;width:16px!important;height:16px!important;flex:none!important;
+}
+body>header #fixedPageNav :is(#workspaceAddPDF,#panDrawing,#inputMethodToggle)::after{content:none!important}
+body>header #documentActions button#save{background:#087568!important;border-color:#48aa99!important}
+body>header #documentActions button#directPrint{background:#f0f7fa!important;color:#102f42!important;border-color:#f0f7fa!important}
+body>header #fixedPageNav :is(#inputMethodToggle,#panDrawing)[aria-pressed=true]{background:#086b65!important;border-color:#76cdb9!important}
+body>header :is(#documentActions,#fixedPageNav) button:focus-visible{outline:2px solid #f9c459!important;outline-offset:-2px}
+body>header :is(#documentActions,#fixedPageNav) button:enabled:hover{filter:brightness(1.15)}
+body>header #documentActions button:disabled{opacity:.55!important}
+@media(any-pointer:coarse){
+ body>header :is(#documentActions,#fixedPageNav) button:is(#directPrint,#save,#visibleUndo,#panDrawing,#workspaceAddPDF,#inputMethodToggle,#prev,#next,#desktopZoomIn,#desktopZoomOut,#markOpen){height:32px!important;min-width:34px!important}
+}
+body>header:not(.quick-toolbar-expanded) #fixedPageNav :is(#panDrawing,#visibleUndo){display:none!important}
+body>header #fixedPageNav #unifiedToolbarExtras :is(#inputMethodToggle,#workspaceAddPDF){font:600 12px/1 system-ui,sans-serif!important}
+body>header #fixedPageNav #unifiedToolbarExtras :is(#inputMethodToggle,#workspaceAddPDF)::after{content:none!important;display:none!important}
+body>header #fixedPageNav #unifiedToolbarExtras #inputMethodToggle{min-width:62px!important}
+body>header.quick-toolbar-expanded #fixedPageNav #desktopZoomControls{position:static!important}
