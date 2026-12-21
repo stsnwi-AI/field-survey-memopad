@@ -119,7 +119,7 @@
     const el=document.getElementById(id);
     if(el)extraCommands.append(el);
   }
-  for(const selector of ['body>header>#save','body>header>#inputMethodToggle']){
+  for(const selector of ['body>header>#directPrint','body>header>#save','body>header>#inputMethodToggle']){
     const el=document.querySelector(selector);
     if(el)extraCommands.append(el);
   }
